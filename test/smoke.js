@@ -15,9 +15,9 @@ async function main(){
     assert.match(homeHtml,/property="og:description"/);
     assert.match(homeHtml,/property="og:type" content="website"/);
     assert.match(homeHtml,/property="og:url" content="https:\/\/sakura-chess-production\.up\.railway\.app\/"/);
-    assert.match(homeHtml,/property="og:image" content="https:\/\/sakura-chess-production\.up\.railway\.app\/og-cover\.jpg\?v=20261214-3"/);
+    assert.match(homeHtml,/property="og:image" content="https:\/\/sakura-chess-production\.up\.railway\.app\/og-cover\.jpg\?v=20261214-4"/);
     assert.match(homeHtml,/name="twitter:card" content="summary_large_image"/);
-    assert.match(homeHtml,/name="twitter:image" content="https:\/\/sakura-chess-production\.up\.railway\.app\/og-cover\.jpg\?v=20261214-3"/);
+    assert.match(homeHtml,/name="twitter:image" content="https:\/\/sakura-chess-production\.up\.railway\.app\/og-cover\.jpg\?v=20261214-4"/);
     r=await fetch(base+'/og-cover.jpg');assert.equal(r.status,200);
     assert.match(r.headers.get('content-type')||'',/^image\/jpeg/);
     assert.match(r.headers.get('cache-control')||'',/public, max-age=86400/);
