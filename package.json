@@ -1,0 +1,1 @@
+{"name":"sakura-chess","version":"1.0.0","private":true,"description":"櫻花棋下｜粉藍粉紅菱形波子棋連線版","scripts":{"start":"node server.js","test":"node test/smoke.js"},"engines":{"node":">=18"}}
