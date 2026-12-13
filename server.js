@@ -7,7 +7,7 @@ const cells=[];for(let i=0;i<9;i++)for(let j=0;j<9;j++)cells.push([i,j]);
 const inBoard=(i,j)=>i>=0&&i<9&&j>=0&&j<9;
 const camp={pink:cells.filter(([i,j])=>i+j<5).map(([i,j])=>key(i,j)),blue:cells.filter(([i,j])=>i+j>11).map(([i,j])=>key(i,j))};
 const target={pink:camp.blue,blue:camp.pink}, NAMES={pink:'粉紅棋士',blue:'粉藍棋士'};
-let board,phase='lobby',turn='pink',moveNo=0,winner=null,winReason='',phaseEndsAt=0,turnStartedAt=0,timeoutCounted=false,lastMove=null,aiAt=0;
+let board,phase='lobby',turn='pink',moveNo=0,winner=null,winReason='',phaseEndsAt=0,gameNo=0,turnStartedAt=0,timeoutCounted=false,lastMove=null,aiAt=0;
 let seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};
 let timeouts={pink:0,blue:0},players=new Map(),chat=[],voices=[],seq=0;
 const now=()=>Date.now();
@@ -41,7 +41,7 @@ function validPath(c,p){
   for(let x=0;x<d.length;x++){const a=parse(p[x]);if(!board[key(a[0]+d[x][0]/2,a[1]+d[x][1]/2)])return false;}
   return true;
 }
-function endGame(w,reason){if(phase!=='battle')return;winner=w;winReason=reason;phase='report';phaseEndsAt=now()+5000;for(const p of players.values())p.vote=null;}
+function endGame(w,reason){if(phase!=='battle')return;winner=w;winReason=reason;phase='report';phaseEndsAt=0;for(const p of players.values())p.vote=null;} // report has no time limit: players may stay and chat, or leave
 function settle(){
   if(phase!=='battle')return;
   for(const c of ['pink','blue'])if(antiBlockWin(c))return endGame(c,'目標營地全部位置填滿（對方波子計作已填），防封死規則判勝');
@@ -70,13 +70,34 @@ function aiMove(){
   if(best)applyMove(c,best);
 }
 function queueList(){return [...players.values()].filter(p=>p.role==='spectator').sort((a,b)=>a.joinedAt-b.joinedAt);}
-function startBattle(){resetBoard();phase='battle';aiAt=now()+650;for(const p of players.values())p.vote=null;}
+function startBattle(){resetBoard();phase='battle';phaseEndsAt=0;gameNo++;aiAt=now()+650;for(const p of players.values())p.vote=null;}
+function clearChatForNewGame(){chat=[];voices=[];for(const p of players.values()){p.chatAfter=seq;p.voiceAfter=seq;p.vote=null;}}
+// A seated player left after the game ended: immediately start a fresh game for whoever remains.
+// Remaining human keeps their side; queued spectators fill empty seats first (in queue order), computer fills last.
+function restartAfterLeave(remaining){
+  const remainingSide=remaining&&(remaining.role==='pink'||remaining.role==='blue')?remaining.role:null;
+  seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};
+  if(remainingSide&&players.has(remaining.token)){remaining.pref=remainingSide;seatHuman(remaining,remainingSide);}
+  for(const p of queueList()){
+    if(!players.has(p.token)||p.role!=='spectator')continue;
+    const other=p.pref==='pink'?'blue':'pink';
+    const side=seats[p.pref].type==='empty'?p.pref:(seats[other].type==='empty'?other:null);
+    if(!side)break;
+    p.pref=side;seatHuman(p,side);
+  }
+  const humans=['pink','blue'].filter(c=>seats[c].type==='human');
+  clearChatForNewGame(); // consistent with logout clearing: new game starts from the initial chat line
+  if(humans.length===2)startBattle();
+  else if(humans.length===1){seats[humans[0]==='pink'?'blue':'pink']={type:'computer',token:null};startBattle();}
+  else{seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};phase='lobby';resetBoard();}
+}
 function seatHuman(p,side){seats[side]={type:'human',token:p.token};p.role=side;}
 function cleanup(){
   const t=now();
   for(const [tok,p] of [...players]){
+    const hasSse=[...sse].some(c=>c.token===tok);
     const disconnected=p.disconnectedAt&&t-p.disconnectedAt>20000;
-    const silent=t-p.lastSeen>90000;
+    const silent=!hasSse&&t-p.lastSeen>90000;
     if(disconnected||silent)removePlayer(tok,false);
   }
 }
@@ -86,13 +107,16 @@ function removePlayer(tok,explicit=true){
   if(p.role==='pink'||p.role==='blue'){
     const other=p.role==='pink'?'blue':'pink';
     seats[p.role]={type:'empty',token:null};
-    if(phase==='battle'){
+    if(phase==='report'){
+      // Game already ended: one side leaving ends the stay immediately and restarts for the remaining player.
+      const remaining=seats[other].type==='human'?players.get(seats[other].token):null;
+      restartAfterLeave(remaining||null);
+    }else if(phase==='battle'){
       if(seats[other].type==='human')endGame(other,explicit?'對方登出認輸':'對方斷線離開');
       else{seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};phase='lobby';resetBoard();}
     }else if(phase==='waiting'||phase==='lobby'){
       seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};phase='lobby';resetBoard();
     }
-    // report/vote: keep phase; tick() advances to next game (queued spectators first)
   }
   if(phase==='lobby'&&!['pink','blue'].some(c=>seats[c].type==='human'))
     seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};
@@ -100,13 +124,13 @@ function removePlayer(tok,explicit=true){
 }
 function trySeat(p,mode){
   const pref=p.pref,other=pref==='pink'?'blue':'pink';
-  if(mode==='spectate'||phase==='report'||phase==='vote'){p.role='spectator';return;}
+  if(mode==='spectate'||phase==='report'){p.role='spectator';return;}
   // stale disconnected holder of chosen side: allow takeover after short grace
   if(seats[pref].type==='human'){
     const holder=players.get(seats[pref].token);
     if(holder&&holder.token!==p.token&&holder.disconnectedAt&&now()-holder.disconnectedAt>8000)removePlayer(holder.token,false);
   }
-  if(phase==='report'||phase==='vote'){p.role='spectator';return;}
+  if(phase==='report'){p.role='spectator';return;}
   if(seats[pref].type==='human'){p.role='spectator';return;}
   const replacingComputer=seats[pref].type==='computer'&&phase==='battle';
   seatHuman(p,pref);
@@ -137,30 +161,7 @@ function join(body){
   trySeat(p,mode);
   return p;
 }
-function nextGame(){
-  const queued=queueList();
-  const continuing=[];
-  for(const c of ['pink','blue']){
-    const seat=seats[c];seats[c]={type:'empty',token:null};
-    if(seat.type==='human'){
-      const p=players.get(seat.token);if(!p)continue;
-      if(p.vote==='continue'){p.role='spectator';continuing.push(p);}
-      else removePlayer(p.token,false); // chose leave / no response: back to login, seat freed
-    }
-  }
-  const seatFrom=list=>{for(const p of list){if(!players.has(p.token)||p.role!=='spectator')continue;
-    const other=p.pref==='pink'?'blue':'pink';
-    const side=seats[p.pref].type==='empty'?p.pref:(seats[other].type==='empty'?other:null);
-    if(side)seatHuman(p,side);}};
-  seatFrom(queued);        // queued spectators first (spec)
-  seatFrom(continuing);    // then continuing players fill remaining seat
-  const humans=['pink','blue'].filter(c=>seats[c].type==='human');
-  if(humans.length===2)startBattle();
-  else if(humans.length===1){seats[humans[0]==='pink'?'blue':'pink']={type:'computer',token:null};startBattle();}
-  else{seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};phase='lobby';resetBoard();}
-  for(const p of players.values())p.vote=null;
-  if(players.size===0){chat=[];voices=[];}
-}
+function nextGame(){const seated=['pink','blue'].filter(c=>seats[c].type==='human').map(c=>players.get(seats[c].token)).filter(Boolean);restartAfterLeave(seated[0]||null);}
 function tick(){
   const t=now();
   if(phase==='battle'){
@@ -171,11 +172,8 @@ function tick(){
       if(el>=30&&!timeoutCounted){timeoutCounted=true;timeouts[turn]++;if(timeouts[turn]>=2)return endGame(turn==='pink'?'blue':'pink','超時兩次判輸');}
       if(el>=45)return endGame(turn==='pink'?'blue':'pink','單步超時45秒判輸');
     }
-  }else if(phase==='report'&&t>=phaseEndsAt){phase='vote';phaseEndsAt=t+15000;}
-  else if(phase==='vote'){
-    const humans=['pink','blue'].filter(c=>seats[c].type==='human').map(c=>players.get(seats[c].token)).filter(Boolean);
-    if(t>=phaseEndsAt||!humans.length||humans.every(p=>p.vote))nextGame();
   }
+  // report: no time limit, no auto-advance. Staying players chat; a seated player leaving restarts at once.
 }
 setInterval(()=>{try{tick();}catch(e){console.error(e);}},200);
 setInterval(()=>{try{cleanup();broadcast();}catch(e){}},700);
@@ -183,7 +181,7 @@ function snapshot(p){
   const q=queueList(),qi=p?q.findIndex(x=>x.token===p.token):-1;
   const latestChat=p?chat.filter(m=>m.seq>p.chatAfter).slice(-1):[];
   const latestVoice=p?voices.filter(v=>v.seq>p.voiceAfter&&v.token!==p.token).slice(-3):[];
-  return {ok:true,phase,turn,moveNo,winner,winReason,phaseEndsAt,serverTime:now(),
+  return {ok:true,phase,turn,moveNo,winner,winReason,phaseEndsAt,gameNo,serverTime:now(),
     board:cells.map(([i,j])=>board[key(i,j)]?board[key(i,j)][0].toUpperCase():'.').join(''),
     seats:Object.fromEntries(['pink','blue'].map(c=>[c,{type:seats[c].type,name:NAMES[c]+(seats[c].type==='computer'?'・電腦':seats[c].type==='empty'?'・空位':'')}])),
     arrived:{pink:arrived('pink'),blue:arrived('blue')},timeouts,
@@ -242,7 +240,7 @@ async function handle(req,res){
         if(now()-p.voiceAt<1200)return sendJson(req,res,429,{ok:false,error:'rate_limited'});p.voiceAt=now();
         voices.push({seq:++seq,token:p.token,name:p.role==='spectator'?'觀戰者':NAMES[p.role],role:p.role,mime,data,at:now()});voices=voices.slice(-10);broadcast();return sendJson(req,res,200,{ok:true});
       }
-      if(url.pathname==='/api/vote'){if(p.role!=='pink'&&p.role!=='blue')return sendJson(req,res,409,{ok:false,error:'not_seated'});p.vote=body.choice==='continue'?'continue':'leave';tick();broadcast();return sendJson(req,res,200,{ok:true});}
+      if(url.pathname==='/api/vote'){if(p.role!=='pink'&&p.role!=='blue')return sendJson(req,res,409,{ok:false,error:'not_seated'});if(body.choice==='leave'){removePlayer(p.token);broadcast();}return sendJson(req,res,200,{ok:true});} // legacy: continue = stay (no time limit), leave = leave now
       if(url.pathname==='/api/resign'){if(phase==='battle'&&(p.role==='pink'||p.role==='blue'))endGame(p.role==='pink'?'blue':'pink','認輸');broadcast();return sendJson(req,res,200,{ok:true});}
       if(url.pathname==='/api/leave'){removePlayer(p.token);broadcast();return sendJson(req,res,200,{ok:true});}
       return sendJson(req,res,404,{ok:false,error:'not_found'});
@@ -253,4 +251,4 @@ async function handle(req,res){
 }
 const server=http.createServer(handle);server.headersTimeout=10000;server.requestTimeout=15000;server.keepAliveTimeout=5000;
 if(require.main===module)server.listen(PORT,HOST,()=>console.log(`櫻花棋下 listening on http://${HOST}:${PORT}`));
-module.exports={server,_test:{join,snapshot,legalPaths,validPath,applyMove,setBoard:b=>{board={...b};},getState:()=>({phase,winner,board,seats,players,chat}),reset:()=>{players.clear();chat=[];voices=[];seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};phase='lobby';resetBoard();},setPhase:p=>phase=p,tick,cleanup,nextGame,removePlayer}};
+module.exports={server,_test:{join,snapshot,legalPaths,validPath,applyMove,setBoard:b=>{board={...b};},getState:()=>({phase,winner,board,seats,players,chat}),reset:()=>{players.clear();chat=[];voices=[];seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};phase='lobby';gameNo=0;resetBoard();},setPhase:p=>phase=p,tick,cleanup,nextGame,removePlayer}};

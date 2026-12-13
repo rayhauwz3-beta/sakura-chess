@@ -71,32 +71,78 @@ async function main(){
     await post('/api/leave',{token:w2.j.token});
     gs=_test.getState();assert.equal(gs.phase,'lobby');
     assert.equal(gs.seats.pink.type,'empty');assert.equal(gs.seats.blue.type,'empty','no lingering computer seat in lobby');
-    // --- regression: join during report queues as spectator, does not start battle
+    // --- end flow: join during report queues as spectator, does not start battle
     _test.reset();
     const g1=await post('/api/join',{side:'pink',mode:'computer',clientId:'report-a-123456'});
     await post('/api/resign',{token:g1.j.token});
     const g2=await post('/api/join',{side:'blue',mode:'computer',clientId:'report-b-123456'});
     s=await state(g2.j.token);assert.equal(s.phase,'report');assert.equal(s.me.role,'spectator');assert.equal(s.me.queue,1);
-    // --- regression: vote leave frees session (back to login), queued spectator seats vs computer
-    _test.setPhase('vote');
-    await post('/api/vote',{token:g1.j.token,choice:'leave'});
-    let gone=await fetch(base+'/api/state?token='+g1.j.token);assert.equal(gone.status,401,'vote leave ends session');
-    s=await state(g2.j.token);assert.equal(s.phase,'battle');assert.equal(s.me.role,'blue','queued spectator priority into new game');
-    assert.equal(s.seats.pink.type,'computer');
-    // --- regression: wait mode second human starts battle; spectator queue priority on continue
+    assert.equal(s.phaseEndsAt,0,'report has no time limit');
+    // staying after the game: text + voice chat still work, nothing auto-restarts
+    await post('/api/chat',{token:g1.j.token,text:'完局留低傾偈🌸'});
+    s=await state(g2.j.token);assert.equal(s.chat.length,1);assert.equal(s.chat[0].text,'完局留低傾偈🌸');
+    let rv=await post('/api/voice',{token:g1.j.token,mime:'audio/webm',data:fakeAudio});assert.equal(rv.j.ok,true,'voice chat after game ends');
+    s=await state(g2.j.token);assert.equal(s.voices.length,1,'queued spectator hears post-game voice');
+    for(let i=0;i<5;i++)_test.tick();
+    await new Promise(res=>setTimeout(res,400));
+    s=await state(g1.j.token);assert.equal(s.phase,'report','both staying: no auto restart / no vote timeout');
+    assert.equal(s.winner,'blue');
+    // seated player leaves after game -> immediate restart, queued spectator fills first, chat reset
+    const gNo=s.gameNo;
+    await post('/api/leave',{token:g1.j.token});
+    let gone=await fetch(base+'/api/state?token='+g1.j.token);assert.equal(gone.status,401,'leaver session ends (back to login)');
+    s=await state(g2.j.token);assert.equal(s.phase,'battle','one side leaving restarts immediately');
+    assert.equal(s.me.role,'blue','queued spectator priority fills a seat');
+    assert.equal(s.seats.pink.type,'computer','no remaining human: computer fills other side');
+    assert(s.gameNo>gNo,'new game number');assert.equal(s.chat.length,0,'chat cleared to initial line on restart');
+    assert.equal([...s.board].filter(c=>c==='P').length,15);assert.equal([...s.board].filter(c=>c==='B').length,15,'board reset');
+    // --- two humans: both may stay and chat with no time limit; one leaving restarts for the other
     _test.reset();
     const h1=await post('/api/join',{side:'pink',mode:'wait',clientId:'wait-human-1234'});
     s=await state(h1.j.token);assert.equal(s.phase,'waiting');assert.equal(s.seats.blue.type,'empty','wait mode has no computer seat');
     const h2=await post('/api/join',{side:'blue',mode:'wait',clientId:'wait-human-5678'});
     s=await state(h2.j.token);assert.equal(s.phase,'battle');assert.equal(s.me.role,'blue');
     const h3=await post('/api/join',{side:'pink',mode:'spectate',clientId:'queue-spec-1234'});
-    await post('/api/resign',{token:h1.j.token});_test.setPhase('vote');
-    await post('/api/vote',{token:h1.j.token,choice:'continue'});
-    await post('/api/vote',{token:h2.j.token,choice:'continue'});
-    s=await state(h3.j.token);assert.equal(s.phase,'battle');assert.equal(s.me.role,'pink','queued spectator gets preferred side first');
+    await post('/api/resign',{token:h1.j.token});
+    s=await state(h2.j.token);assert.equal(s.phase,'report');assert.equal(s.winner,'blue');assert.equal(s.phaseEndsAt,0);
+    await post('/api/chat',{token:h1.j.token,text:'輸咗都傾陣先'});
+    s=await state(h2.j.token);assert.equal(s.chat[0].text,'輸咗都傾陣先','loser can stay and chat');
+    for(let i=0;i<5;i++)_test.tick();
+    await new Promise(res=>setTimeout(res,400));
+    s=await state(h1.j.token);assert.equal(s.phase,'report','two humans staying: never auto-restarts');
+    const hNo=s.gameNo;
+    await post('/api/leave',{token:h1.j.token});
+    gone=await fetch(base+'/api/state?token='+h1.j.token);assert.equal(gone.status,401,'leaver back to login initial state');
+    s=await state(h2.j.token);assert.equal(s.phase,'battle','remaining player immediately in new game');
+    assert.equal(s.me.role,'blue','remaining player keeps their side');
+    assert.equal(s.seats.pink.type,'human','queued spectator fills before computer');
+    assert(s.gameNo>hNo);assert.equal(s.chat.length,0,'remaining player chat reset to initial line, not stuck');
+    s=await state(h3.j.token);assert.equal(s.me.role,'pink','queued spectator gets the freed side');
+    assert.equal(s.chat.length,0);
+    // --- two humans, no queue: one leaves after game -> remaining keeps side vs computer
+    _test.reset();
+    const k1=await post('/api/join',{side:'pink',mode:'wait',clientId:'noqueue-a-12345'});
+    const k2=await post('/api/join',{side:'blue',mode:'wait',clientId:'noqueue-b-12345'});
+    await post('/api/resign',{token:k2.j.token});
+    s=await state(k1.j.token);assert.equal(s.phase,'report');assert.equal(s.winner,'pink');
+    await post('/api/leave',{token:k2.j.token});
+    s=await state(k1.j.token);assert.equal(s.phase,'battle');assert.equal(s.me.role,'pink','remaining keeps pink');
+    assert.equal(s.seats.blue.type,'computer','computer fills when no queued spectator');
+    assert.equal([...s.board].filter(c=>c==='P').length,15,'board reset for new game');
+    // --- spectator leaving during report does not restart the stay
+    _test.reset();
+    const m1=await post('/api/join',{side:'pink',mode:'wait',clientId:'specstay-a-1234'});
+    const m2=await post('/api/join',{side:'blue',mode:'wait',clientId:'specstay-b-1234'});
+    const m3=await post('/api/join',{side:'pink',mode:'spectate',clientId:'specstay-c-1234'});
+    await post('/api/resign',{token:m1.j.token});
+    await post('/api/leave',{token:m3.j.token});
+    s=await state(m2.j.token);assert.equal(s.phase,'report','spectator leaving does not end post-game stay');
+    await post('/api/leave',{token:m1.j.token});
+    s=await state(m2.j.token);assert.equal(s.phase,'battle');assert.equal(s.seats.pink.type,'computer');
     // --- client regression markers: session resume, ping, sticky chat, no mojibake
     const html=await (await fetch(base+'/')).text();
     assert.match(html,/sakuraToken/);assert.match(html,/\/api\/ping/);assert.match(html,/position:sticky/);
+    assert.match(html,/留低聊天/);assert.match(html,/冇時限/);assert.equal(html.includes('完局報告5秒'),false,'no 5s report pressure');assert.equal(html.includes('是否繼續新局'),false,'no continue vote');
     assert.equal(html.includes('\uFFFD'),false,'no mojibake in client');
 
     console.log('SMOKE TEST PASSED');
