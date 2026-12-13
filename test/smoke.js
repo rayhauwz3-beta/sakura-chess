@@ -15,9 +15,9 @@ async function main(){
     assert.match(homeHtml,/property="og:description"/);
     assert.match(homeHtml,/property="og:type" content="website"/);
     assert.match(homeHtml,/property="og:url" content="https:\/\/sakura-chess-production\.up\.railway\.app\/"/);
-    assert.match(homeHtml,/property="og:image" content="https:\/\/sakura-chess-production\.up\.railway\.app\/og-cover\.jpg\?v=20261214-2"/);
+    assert.match(homeHtml,/property="og:image" content="https:\/\/sakura-chess-production\.up\.railway\.app\/og-cover\.jpg\?v=20261214-3"/);
     assert.match(homeHtml,/name="twitter:card" content="summary_large_image"/);
-    assert.match(homeHtml,/name="twitter:image" content="https:\/\/sakura-chess-production\.up\.railway\.app\/og-cover\.jpg\?v=20261214-2"/);
+    assert.match(homeHtml,/name="twitter:image" content="https:\/\/sakura-chess-production\.up\.railway\.app\/og-cover\.jpg\?v=20261214-3"/);
     r=await fetch(base+'/og-cover.jpg');assert.equal(r.status,200);
     assert.match(r.headers.get('content-type')||'',/^image\/jpeg/);
     assert.match(r.headers.get('cache-control')||'',/public, max-age=86400/);
@@ -132,7 +132,7 @@ async function main(){
     s=await state(g2.j.token);assert.equal(s.phase,'battle','one side leaving restarts immediately');
     assert.equal(s.me.role,'blue','queued spectator priority fills a seat');
     assert.equal(s.seats.pink.type,'computer','no remaining human: computer fills other side');
-    assert(s.gameNo>gNo,'new game number');assert.equal(s.chat.length,0,'chat cleared to initial line on restart');
+    assert(s.gameNo>gNo,'new game number');assert.equal(s.chat.length,0,'chat cleared blank on restart');
     assert.equal([...s.board].filter(c=>c==='P').length,15);assert.equal([...s.board].filter(c=>c==='B').length,15,'board reset');
     // --- two humans: both may stay and chat with no time limit; one leaving restarts for the other
     _test.reset();
@@ -158,7 +158,7 @@ async function main(){
     s=await state(h2.j.token);assert.equal(s.phase,'battle','remaining player immediately in new game');
     assert.equal(s.me.role,'blue','remaining player keeps their side');
     assert.equal(s.seats.pink.type,'human','queued spectator fills before computer');
-    assert(s.gameNo>hNo);assert.equal(s.chat.length,0,'remaining player chat reset to initial line, not stuck');
+    assert(s.gameNo>hNo);assert.equal(s.chat.length,0,'remaining player chat reset blank, not stuck');
     assert.equal(s.seats.blue.stay,false,'new game clears stay choice: back to Showa music');
     s=await state(h3.j.token);assert.equal(s.me.role,'pink','queued spectator gets the freed side');
     assert.equal(s.chat.length,0);
@@ -216,6 +216,9 @@ async function main(){
     assert(html.indexOf('id="cover"')<html.indexOf('選擇你嘅一方'),'login controls below the cover');
     assert(html.length<210000,'homepage stays light with embedded cover: '+html.length);
     assert.match(html,/lastBoardSig/,'clock/chat refreshes skip rebuilding board SVG');
+    assert.match(html,/<div id="chat"><\/div>/,'chat starts blank');
+    assert(!html.includes('\u5982\u6709\u5929\u6afb\u82b1\u518d\u958b'),'removed phrase absent from client');
+    assert.match(html,/#chat\{[^}]*height:42px[^}]*min-height:42px[^}]*max-height:42px/,'chat fixed one-line height');
     const serverSrc=require('fs').readFileSync(require('path').join(__dirname,'..','server.js'),'utf8');
     assert.match(serverSrc,/cleanup\(\);broadcast\(\);\}catch\(e\)\{\}\},1000\)/,'heartbeat broadcast slowed, actions broadcast immediately');
     assert.match(serverSrc,/settleChecked/,'no-move scan cached per move');
