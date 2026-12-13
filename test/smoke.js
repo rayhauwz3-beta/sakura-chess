@@ -11,13 +11,13 @@ async function main(){
     r=await fetch(base+'/');assert.equal(r.status,200);assert.match(await r.text(),/櫻花棋下/);
     // social share preview: Threads needs OG/Twitter meta + a public cover image
     const homeHtml=await (await fetch(base+'/')).text();
-    assert.match(homeHtml,/property="og:title" content="櫻花棋下｜如有天櫻花再開"/);
+    assert.match(homeHtml,/property="og:title" content="櫻花棋下"/);
     assert.match(homeHtml,/property="og:description"/);
     assert.match(homeHtml,/property="og:type" content="website"/);
     assert.match(homeHtml,/property="og:url" content="https:\/\/sakura-chess-production\.up\.railway\.app\/"/);
-    assert.match(homeHtml,/property="og:image" content="https:\/\/sakura-chess-production\.up\.railway\.app\/og-cover\.jpg"/);
+    assert.match(homeHtml,/property="og:image" content="https:\/\/sakura-chess-production\.up\.railway\.app\/og-cover\.jpg\?v=20261214-2"/);
     assert.match(homeHtml,/name="twitter:card" content="summary_large_image"/);
-    assert.match(homeHtml,/name="twitter:image" content="https:\/\/sakura-chess-production\.up\.railway\.app\/og-cover\.jpg"/);
+    assert.match(homeHtml,/name="twitter:image" content="https:\/\/sakura-chess-production\.up\.railway\.app\/og-cover\.jpg\?v=20261214-2"/);
     r=await fetch(base+'/og-cover.jpg');assert.equal(r.status,200);
     assert.match(r.headers.get('content-type')||'',/^image\/jpeg/);
     assert.match(r.headers.get('cache-control')||'',/public, max-age=86400/);
