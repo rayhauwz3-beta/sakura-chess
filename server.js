@@ -183,7 +183,7 @@ function snapshot(p){
   const latestVoice=p?voices.filter(v=>v.seq>p.voiceAfter&&v.token!==p.token).slice(-3):[];
   return {ok:true,phase,turn,moveNo,winner,winReason,phaseEndsAt,gameNo,serverTime:now(),
     board:cells.map(([i,j])=>board[key(i,j)]?board[key(i,j)][0].toUpperCase():'.').join(''),
-    seats:Object.fromEntries(['pink','blue'].map(c=>[c,{type:seats[c].type,name:NAMES[c]+(seats[c].type==='computer'?'・電腦':seats[c].type==='empty'?'・空位':'')}])),
+    seats:Object.fromEntries(['pink','blue'].map(c=>{const sp=seats[c].type==='human'?players.get(seats[c].token):null;return[c,{type:seats[c].type,stay:!!(sp&&sp.vote==='stay'),name:NAMES[c]+(seats[c].type==='computer'?'・電腦':seats[c].type==='empty'?'・空位':'')}];})),
     arrived:{pink:arrived('pink'),blue:arrived('blue')},timeouts,
     clock:phase==='battle'?Math.max(0,45-(now()-turnStartedAt)/1000):null,
     me:p?{role:p.role,pref:p.pref,intent:p.intent||'spectate',queue:qi>=0?qi+1:0,vote:p.vote}:null,
@@ -232,15 +232,15 @@ async function handle(req,res){
       if(url.pathname==='/api/chat'){
         const text=String(body.text||'').trim().slice(0,120);if(!text)return sendJson(req,res,400,{ok:false,error:'empty'});
         if(now()-p.chatAt<800)return sendJson(req,res,429,{ok:false,error:'rate_limited'});p.chatAt=now();
-        chat.push({seq:++seq,name:p.role==='spectator'?'觀戰者':NAMES[p.role],role:p.role,text,at:now()});chat=chat.slice(-30);broadcast();return sendJson(req,res,200,{ok:true});
+        if(phase==='report'&&(p.role==='pink'||p.role==='blue'))p.vote='stay';chat.push({seq:++seq,name:p.role==='spectator'?'觀戰者':NAMES[p.role],role:p.role,text,at:now()});chat=chat.slice(-30);broadcast();return sendJson(req,res,200,{ok:true});
       }
       if(url.pathname==='/api/voice'){
         const data=String(body.data||''),mime=String(body.mime||'audio/webm');
         if(!/^audio\//.test(mime)||data.length<100||data.length>450000||!/^[A-Za-z0-9+/=]+$/.test(data))return sendJson(req,res,400,{ok:false,error:'bad_voice'});
         if(now()-p.voiceAt<1200)return sendJson(req,res,429,{ok:false,error:'rate_limited'});p.voiceAt=now();
-        voices.push({seq:++seq,token:p.token,name:p.role==='spectator'?'觀戰者':NAMES[p.role],role:p.role,mime,data,at:now()});voices=voices.slice(-10);broadcast();return sendJson(req,res,200,{ok:true});
+        if(phase==='report'&&(p.role==='pink'||p.role==='blue'))p.vote='stay';voices.push({seq:++seq,token:p.token,name:p.role==='spectator'?'觀戰者':NAMES[p.role],role:p.role,mime,data,at:now()});voices=voices.slice(-10);broadcast();return sendJson(req,res,200,{ok:true});
       }
-      if(url.pathname==='/api/vote'){if(p.role!=='pink'&&p.role!=='blue')return sendJson(req,res,409,{ok:false,error:'not_seated'});if(body.choice==='leave'){removePlayer(p.token);broadcast();}return sendJson(req,res,200,{ok:true});} // legacy: continue = stay (no time limit), leave = leave now
+      if(url.pathname==='/api/vote'){if(p.role!=='pink'&&p.role!=='blue')return sendJson(req,res,409,{ok:false,error:'not_seated'});if(body.choice==='leave'){removePlayer(p.token);}else if(body.choice==='stay'||body.choice==='continue'){if(phase==='report')p.vote='stay';}broadcast();return sendJson(req,res,200,{ok:true});} // stay/continue = stay and chat (no time limit), leave = leave now
       if(url.pathname==='/api/resign'){if(phase==='battle'&&(p.role==='pink'||p.role==='blue'))endGame(p.role==='pink'?'blue':'pink','認輸');broadcast();return sendJson(req,res,200,{ok:true});}
       if(url.pathname==='/api/leave'){removePlayer(p.token);broadcast();return sendJson(req,res,200,{ok:true});}
       return sendJson(req,res,404,{ok:false,error:'not_found'});

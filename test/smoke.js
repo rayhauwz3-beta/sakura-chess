@@ -105,8 +105,12 @@ async function main(){
     const h3=await post('/api/join',{side:'pink',mode:'spectate',clientId:'queue-spec-1234'});
     await post('/api/resign',{token:h1.j.token});
     s=await state(h2.j.token);assert.equal(s.phase,'report');assert.equal(s.winner,'blue');assert.equal(s.phaseEndsAt,0);
+    assert.equal(s.seats.pink.stay,false);assert.equal(s.seats.blue.stay,false,'no stay choice yet: Showa music');
+    await post('/api/vote',{token:h2.j.token,choice:'stay'});
+    s=await state(h1.j.token);assert.equal(s.seats.blue.stay,true);assert.equal(s.seats.pink.stay,false,'one stay choice only: still Showa music');
     await post('/api/chat',{token:h1.j.token,text:'輸咗都傾陣先'});
     s=await state(h2.j.token);assert.equal(s.chat[0].text,'輸咗都傾陣先','loser can stay and chat');
+    assert.equal(s.seats.pink.stay,true);assert.equal(s.seats.blue.stay,true,'both chose to stay/chat: romantic music state');
     for(let i=0;i<5;i++)_test.tick();
     await new Promise(res=>setTimeout(res,400));
     s=await state(h1.j.token);assert.equal(s.phase,'report','two humans staying: never auto-restarts');
@@ -117,6 +121,7 @@ async function main(){
     assert.equal(s.me.role,'blue','remaining player keeps their side');
     assert.equal(s.seats.pink.type,'human','queued spectator fills before computer');
     assert(s.gameNo>hNo);assert.equal(s.chat.length,0,'remaining player chat reset to initial line, not stuck');
+    assert.equal(s.seats.blue.stay,false,'new game clears stay choice: back to Showa music');
     s=await state(h3.j.token);assert.equal(s.me.role,'pink','queued spectator gets the freed side');
     assert.equal(s.chat.length,0);
     // --- two humans, no queue: one leaves after game -> remaining keeps side vs computer
@@ -144,6 +149,15 @@ async function main(){
     assert.match(html,/sakuraToken/);assert.match(html,/\/api\/ping/);assert.match(html,/position:sticky/);
     assert.match(html,/留低聊天/);assert.match(html,/冇時限/);assert.equal(html.includes('完局報告5秒'),false,'no 5s report pressure');assert.equal(html.includes('是否繼續新局'),false,'no continue vote');
     assert.equal(html.includes('\uFFFD'),false,'no mojibake in client');
+    // --- client music: romantic only for two humans staying after game, Showa otherwise
+    assert.match(html,/function bothHumansStayingChat\(\)/);
+    assert.match(html,/state\.phase==='report'&&state\.seats&&state\.seats\.pink&&state\.seats\.blue&&state\.seats\.pink\.type==='human'&&state\.seats\.blue\.type==='human'&&state\.seats\.pink\.stay&&state\.seats\.blue\.stay/,'romantic music requires report phase, both seats human, both chose to stay');
+    assert.match(html,/function desiredMusicMode\(\)\{return bothHumansStayingChat\(\)\?'romantic':'showa';\}/,'leave/new game returns to Showa music');
+    assert.match(html,/romantic:\{interval:1180/,'romantic mode is a slower tempo than Showa');
+    assert.match(html,/chordVol:\.021,melDur:1\.9,melVol:\.027/,'romantic music stays low under voice chat');
+    assert.match(html,/function syncMusicMode\(\)/);assert.match(html,/syncMusicMode\(\);\}/,'render/reset sync music mode with game state');
+    assert.match(html,/duckMusic\(true\)/);assert.match(html,/duckMusic\(false\)/,'music ducks while voice plays');
+    assert.match(html,/if\(musicOn\)unlockAudio\(\);else stopMusic\(\);/,'music icon toggle still controls playback');
 
     console.log('SMOKE TEST PASSED');
   }finally{server.close();setTimeout(()=>process.exit(0),100);}

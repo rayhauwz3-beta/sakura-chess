@@ -77,7 +77,7 @@ function startPoll(){if(pollTimer||!token)return;const gen=connGen;
    if(r.ok){netDown=false;onState(await r.json());}}catch(e){netDown=true;if(state)render();}};
  run();pollTimer=setInterval(run,900);}
 function stopConnect(){connGen++;if(es){es.close();es=null;}if(pollTimer){clearInterval(pollTimer);pollTimer=null;}if(pingTimer){clearInterval(pingTimer);pingTimer=null;}}
-function resetToLogin(msg){token=null;state=null;selected=null;dests=new Map();lastGameNo=null;stopConnect();
+function resetToLogin(msg){token=null;state=null;selected=null;dests=new Map();lastGameNo=null;stopConnect();syncMusicMode();
  try{sessionStorage.removeItem('sakuraToken');}catch(e){}
  $('chat').textContent='如有天櫻花再開';$('chatInput').value='';
  $('game').style.display='none';$('login').style.display='block';$('logout').style.display='none';
@@ -121,23 +121,23 @@ function render(){if(!state)return;const mySide=state.me.role!=='spectator'?stat
  let st='';
  if(state.phase==='waiting')st=state.me.role==='spectator'?('你揀嘅一方已有人，觀戰排隊第 '+state.me.queue+' 位'):'等待真人加入…真人入嚟即刻開局';
  else if(state.phase==='battle')st=state.me.role==='spectator'?('觀戰中・排隊第 '+state.me.queue+' 位，一方離開後優先補位入新局'):(state.turn===state.me.role?'輪到你行：撳一粒波子，再撳發光位置（可連跳）':'對方思考中…');
- else if(state.phase==='report')st=state.seats[state.winner].name+' 勝出 — '+state.winReason+'。'+(state.me.role==='spectator'?('排隊第 '+state.me.queue+' 位，一方離開即優先補位入新局；可留低聊天，冇時限'):'可留低聊天，冇時限；任何一方離開即刻開新局');
+ else if(state.phase==='report')st=state.seats[state.winner].name+' 勝出 — '+state.winReason+'。'+(bothHumansStayingChat()?'雙方留低聊天，冇時限；浪漫柔和音樂播放中，任何一方離開即刻開新局':state.me.role==='spectator'?('排隊第 '+state.me.queue+' 位，一方離開即優先補位入新局；可留低聊天，冇時限'):'可留低聊天，冇時限；任何一方離開即刻開新局');
  else if(state.phase==='lobby')st=state.me.role==='spectator'?'觀戰等候開局…有玩家入局即刻開始':'等候開局…';
  if(netDown)st='連線重試中…'+st;
  $('status').textContent=st;$('endBox').style.display=state.phase==='report'&&state.me.role!=='spectator'?'flex':'none';
- $('resign').style.display=state.phase==='battle'&&state.me.role!=='spectator'?'':'none';}
+ $('resign').style.display=state.phase==='battle'&&state.me.role!=='spectator'?'':'none';syncMusicMode();}
 function pick(k){if(!state||state.phase!=='battle'||state.turn!==state.me.role)return;const b=boardMap();if(b[k]!==state.me.role)return;selected=k;dests=legalFrom(k);render();}
 async function move(path){if(busy||!path)return;busy=true;selected=null;dests=new Map();
  try{await api('/api/move',{token,path});}catch(e){show('行棋失敗，請再試');startPoll();}finally{busy=false;render();}}
 $('resign').onclick=async()=>{if(confirm('確定認輸？'))await api('/api/resign',{token}).catch(()=>{});};
-$('stayBtn').onclick=()=>{$('chatInput').focus();};
+$('stayBtn').onclick=async()=>{unlockAudio();try{await api('/api/vote',{token,choice:'stay'});}catch(e){}syncMusicMode();$('chatInput').focus();};
 async function doLogout(){const t=token;resetToLogin();try{await api('/api/leave',{token:t});}catch(e){}}
 $('leaveBtn').onclick=doLogout;
 $('logout').onclick=doLogout;
 async function sendChat(){const t=$('chatInput').value.trim();if(!t)return;if(!token)return show('請先選擇一方入局，先可以聊天');try{await api('/api/chat',{token,text:t});$('chatInput').value='';}catch(e){show('聊天傳送失敗，文字已保留');}}
 $('send').onclick=sendChat;$('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat();});
 function show(t){$('overlayText').textContent=t;$('overlay').style.display='grid';}
-$('rulesBtn').onclick=()=>show('菱形棋盤每邊15粒，粉紅對粉藍。相鄰移動或連續跳過任何波子（連跳）。每步30秒超時計一次，兩次判輸；45秒即判輸。15粒入晒對方營地即勝；目標營地全部填滿且至少一粒係自己波子（對方波子計作已填）亦即勝，防封死。完局後可留低文字／語音聊天，冇時限；任何一方離開即刻結束並開新局，留下玩家保留自己一方，排隊觀戰者優先補位，否則電腦補位，聊天回復初始行。');
+$('rulesBtn').onclick=()=>show('菱形棋盤每邊15粒，粉紅對粉藍。相鄰移動或連續跳過任何波子（連跳）。每步30秒超時計一次，兩次判輸；45秒即判輸。15粒入晒對方營地即勝；目標營地全部填滿且至少一粒係自己波子（對方波子計作已填）亦即勝，防封死。完局後可留低文字／語音聊天，冇時限；任何一方離開即刻結束並開新局，留下玩家保留自己一方，排隊觀戰者優先補位，否則電腦補位，聊天回復初始行。兩個真人完局後雙方都撳「留低聊天」（或開始文字／語音聊天），背景音樂自動轉浪漫柔和慢板；任何一方離開或新局開始即回復柔和昭和風，音樂圖示可隨時開關。');
 // voice hold-to-talk, release sends, max 5s
 let rec=null,chunks=[],recTimer=null,talkHeld=false,recStartedAt=0;
 async function startRec(e){e.preventDefault();if(!token)return show('請先選擇一方入局，先可以語音');if(rec)return;talkHeld=true;unlockAudio();
@@ -149,18 +149,36 @@ async function startRec(e){e.preventDefault();if(!token)return show('請先選�
 function stopRec(){talkHeld=false;clearTimeout(recTimer);if(rec&&rec.state!=='inactive')rec.stop();}
 $('talk').addEventListener('pointerdown',startRec);['pointerup','pointerleave','pointercancel'].forEach(ev=>$('talk').addEventListener(ev,stopRec));
 let voiceQueue=[],playing=false;
-function playVoice(v){voiceQueue.push(v);if(playing)return;playing=true;const next=()=>{const x=voiceQueue.shift();if(!x){playing=false;return;}
+function playVoice(v){voiceQueue.push(v);if(playing)return;playing=true;duckMusic(true);const next=()=>{const x=voiceQueue.shift();if(!x){playing=false;duckMusic(false);return;}
  const a=new Audio('data:'+x.mime+';base64,'+x.data);a.onended=next;a.onerror=next;a.play().catch(next);};next();}
-// soft Showa-style procedural music
-let actx=null,musicOn=true,musicTimer=null,step=0;
-function unlockAudio(){if(!actx){try{actx=new(window.AudioContext||window.webkitAudioContext)();}catch(e){}}if(actx&&actx.state==='suspended')actx.resume();if(musicOn)startMusic();}
-function note(f,t,dur,type,vol){if(!actx)return;const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.08);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+dur+.1);}
-function startMusic(){if(!actx||musicTimer||document.hidden)return;const chords=[[261.6,329.6,392],[220,261.6,329.6],[174.6,220,261.6],[196,246.9,293.7]],mel=[523.3,587.3,659.3,587.3,440,523.3,392,440];
- const play=()=>{if(!musicOn||document.hidden)return;const t=actx.currentTime+.05,ch=chords[Math.floor(step/2)%4];if(step%2===0)ch.forEach(f=>note(f,t,1.7,'sine',.035));note(mel[step%8],t,1.1,'triangle',.045);step++;};
- play();musicTimer=setInterval(play,833);}
+// Procedural background music: soft Showa normally; romantic slow love mood
+// only while two human players stay together chatting after a finished game.
+let actx=null,musicOn=true,musicTimer=null,step=0,musicMode='showa',musicGain=null;
+const MUSIC_MODES={
+ showa:{interval:833,chordDur:1.7,chordVol:.035,melDur:1.1,melVol:.045,bassVol:0,
+  chords:[[261.6,329.6,392],[220,261.6,329.6],[174.6,220,261.6],[196,246.9,293.7]],
+  mel:[523.3,587.3,659.3,587.3,440,523.3,392,440]},
+ romantic:{interval:1180,chordDur:2.7,chordVol:.021,melDur:1.9,melVol:.027,bassVol:.016,
+  chords:[[261.6,329.6,493.9],[220,261.6,392],[174.6,261.6,329.6],[164.8,246.9,392]],
+  mel:[659.3,587.3,523.3,587.3,440,523.3,493.9,587.3]}
+};
+function bothHumansStayingChat(){return !!(state&&state.phase==='report'&&state.seats&&state.seats.pink&&state.seats.blue&&state.seats.pink.type==='human'&&state.seats.blue.type==='human'&&state.seats.pink.stay&&state.seats.blue.stay);}
+function desiredMusicMode(){return bothHumansStayingChat()?'romantic':'showa';}
+function syncMusicMode(){const next=desiredMusicMode();if(next===musicMode)return;musicMode=next;step=0;
+ if(musicTimer){stopMusic();if(musicOn&&actx&&!document.hidden)startMusic();}}
+function unlockAudio(){if(!actx){try{actx=new(window.AudioContext||window.webkitAudioContext)();}catch(e){}}
+ if(actx&&!musicGain){musicGain=actx.createGain();musicGain.gain.value=1;musicGain.connect(actx.destination);}
+ if(actx&&actx.state==='suspended')actx.resume();syncMusicMode();if(musicOn)startMusic();}
+function note(f,t,dur,type,vol){if(!actx)return;const o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.12);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g).connect(musicGain||actx.destination);o.start(t);o.stop(t+dur+.1);}
+function startMusic(){if(!actx||!musicOn||musicTimer||document.hidden)return;const cfg=MUSIC_MODES[musicMode];
+ const play=()=>{if(!musicOn||document.hidden)return;const t=actx.currentTime+.05,ch=cfg.chords[Math.floor(step/2)%4];
+  if(step%2===0){ch.forEach(f=>note(f,t,cfg.chordDur,'sine',cfg.chordVol));if(cfg.bassVol)note(ch[0]/2,t,cfg.chordDur,'sine',cfg.bassVol);}
+  note(cfg.mel[step%8],t,cfg.melDur,'triangle',cfg.melVol);step++;};
+ play();musicTimer=setInterval(play,cfg.interval);}
 function stopMusic(){if(musicTimer){clearInterval(musicTimer);musicTimer=null;}}
-$('music').onclick=()=>{musicOn=!musicOn;$('music').classList.toggle('off',!musicOn);if(musicOn)unlockAudio();else stopMusic();};
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMusic();else if(musicOn)startMusic();});
+function duckMusic(on){if(!actx||!musicGain)return;const t=actx.currentTime;musicGain.gain.cancelScheduledValues(t);musicGain.gain.setTargetAtTime(on?.32:1,t,.08);}
+$('music').onclick=()=>{musicOn=!musicOn;$('music').classList.toggle('off',!musicOn);$('music').setAttribute('aria-label',musicOn?'關閉柔和背景音樂':'開啟柔和背景音樂');if(musicOn)unlockAudio();else stopMusic();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMusic();else{syncMusicMode();if(musicOn)startMusic();}});
 document.addEventListener('pointerdown',unlockAudio,{once:true});
 setInterval(()=>{if(!state)return;if(selected&&state.phase==='battle'){const mySide=state.me.role!=='spectator'?state.me.role:side;chip($('topChip'),mySide==='pink'?'blue':'pink');chip($('botChip'),mySide);}else if(state.phase==='battle'||state.phase==='report')render();},1000);
 (async()=>{try{const t=sessionStorage.getItem('sakuraToken');if(!t)return;
