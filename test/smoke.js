@@ -214,6 +214,8 @@ async function main(){
     assert.match(html,/\.cover\{[^}]*aspect-ratio:1\/2;object-fit:contain/,'cover keeps 1:2 ratio, no stretch/crop');
     assert.match(html,/每邊15粒三角形營地/,'cover alt notes 15-marble triangle camps');
     assert(html.indexOf('id="cover"')<html.indexOf('選擇你嘅一方'),'login controls below the cover');
+    assert(!html.includes('固定暱稱：粉紅棋士／粉藍棋士／觀戰者'),'login nickname note removed');
+    assert(!html.includes('棋盤自動轉動你嗰方喺下方'),'login explanation removed, layout tightened');
     assert(html.length<210000,'homepage stays light with embedded cover: '+html.length);
     assert.match(html,/lastBoardSig/,'clock/chat refreshes skip rebuilding board SVG');
     assert.match(html,/<div id="chat"><\/div>/,'chat starts blank');
