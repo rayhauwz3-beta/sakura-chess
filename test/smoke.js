@@ -9,6 +9,25 @@ async function main(){
   try{
     let r=await fetch(base+'/healthz');assert.equal(r.status,200);assert.equal((await r.json()).ok,true);
     r=await fetch(base+'/');assert.equal(r.status,200);assert.match(await r.text(),/櫻花棋下/);
+    // social share preview: Threads needs OG/Twitter meta + a public cover image
+    const homeHtml=await (await fetch(base+'/')).text();
+    assert.match(homeHtml,/property="og:title" content="櫻花棋下｜如有天櫻花再開"/);
+    assert.match(homeHtml,/property="og:description"/);
+    assert.match(homeHtml,/property="og:type" content="website"/);
+    assert.match(homeHtml,/property="og:url" content="https:\/\/sakura-chess-production\.up\.railway\.app\/"/);
+    assert.match(homeHtml,/property="og:image" content="https:\/\/sakura-chess-production\.up\.railway\.app\/og-cover\.jpg"/);
+    assert.match(homeHtml,/name="twitter:card" content="summary_large_image"/);
+    assert.match(homeHtml,/name="twitter:image" content="https:\/\/sakura-chess-production\.up\.railway\.app\/og-cover\.jpg"/);
+    r=await fetch(base+'/og-cover.jpg');assert.equal(r.status,200);
+    assert.match(r.headers.get('content-type')||'',/^image\/jpeg/);
+    assert.match(r.headers.get('cache-control')||'',/public, max-age=86400/);
+    assert(r.headers.get('etag'),'og cover has etag');
+    const ogBuf=Buffer.from(await r.arrayBuffer());
+    assert(ogBuf.length>10000,'og cover is a real image: '+ogBuf.length);
+    assert.equal(ogBuf[0],0xff);assert.equal(ogBuf[1],0xd8,'jpeg magic bytes');
+    assert.equal(Number(r.headers.get('content-length')),ogBuf.length);
+    const ogHead=await fetch(base+'/og-cover.jpg',{method:'HEAD'});assert.equal(ogHead.status,200);
+    assert.match(ogHead.headers.get('content-type')||'',/^image\/jpeg/);
     // join vs computer as blue, pink computer moves first
     let a=await post('/api/join',{side:'blue',mode:'computer'});assert.equal(a.j.ok,true);
     let s=await state(a.j.token);assert.equal(s.me.role,'blue');assert.equal(s.seats.pink.type,'computer');assert.equal(s.board.length,81);
@@ -195,7 +214,7 @@ async function main(){
     assert.match(html,/\.cover\{[^}]*aspect-ratio:1\/2;object-fit:contain/,'cover keeps 1:2 ratio, no stretch/crop');
     assert.match(html,/每邊15粒三角形營地/,'cover alt notes 15-marble triangle camps');
     assert(html.indexOf('id="cover"')<html.indexOf('選擇你嘅一方'),'login controls below the cover');
-    assert(html.length<200000,'homepage stays light with embedded cover: '+html.length);
+    assert(html.length<210000,'homepage stays light with embedded cover: '+html.length);
     assert.match(html,/lastBoardSig/,'clock/chat refreshes skip rebuilding board SVG');
     const serverSrc=require('fs').readFileSync(require('path').join(__dirname,'..','server.js'),'utf8');
     assert.match(serverSrc,/cleanup\(\);broadcast\(\);\}catch\(e\)\{\}\},1000\)/,'heartbeat broadcast slowed, actions broadcast immediately');
