@@ -7,11 +7,11 @@ const cells=[];for(let i=0;i<9;i++)for(let j=0;j<9;j++)cells.push([i,j]);
 const inBoard=(i,j)=>i>=0&&i<9&&j>=0&&j<9;
 const camp={pink:cells.filter(([i,j])=>i+j<5).map(([i,j])=>key(i,j)),blue:cells.filter(([i,j])=>i+j>11).map(([i,j])=>key(i,j))};
 const target={pink:camp.blue,blue:camp.pink}, NAMES={pink:'粉紅棋士',blue:'粉藍棋士'};
-let board,phase='lobby',turn='pink',moveNo=0,winner=null,winReason='',phaseEndsAt=0,gameNo=0,turnStartedAt=0,timeoutCounted=false,lastMove=null,aiAt=0;
+let board,phase='lobby',turn='pink',moveNo=0,winner=null,winReason='',phaseEndsAt=0,gameNo=0,turnStartedAt=0,timeoutCounted=false,lastMove=null,moveEvent=null,moveEvents=[],moveSeq=0,aiAt=0;
 let seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};
-let timeouts={pink:0,blue:0},players=new Map(),chat=[],voices=[],seq=0;
+let timeouts={pink:0,blue:0},players=new Map(),chat=[],voices=[],seq=0,settleChecked='';
 const now=()=>Date.now();
-function resetBoard(){board={};camp.pink.forEach(k=>board[k]='pink');camp.blue.forEach(k=>board[k]='blue');moveNo=0;turn='pink';timeouts={pink:0,blue:0};winner=null;winReason='';lastMove=null;turnStartedAt=now();timeoutCounted=false;}
+function resetBoard(){board={};camp.pink.forEach(k=>board[k]='pink');camp.blue.forEach(k=>board[k]='blue');moveNo=0;turn='pink';timeouts={pink:0,blue:0};winner=null;winReason='';lastMove=null;moveEvent=null;moveEvents=[];settleChecked='';turnStartedAt=now();timeoutCounted=false;}
 resetBoard();
 function arrived(c){return target[c].filter(k=>board[k]===c).length;}
 function antiBlockWin(c){return target[c].every(k=>board[k])&&target[c].some(k=>board[k]===c);}
@@ -46,10 +46,21 @@ function settle(){
   if(phase!=='battle')return;
   for(const c of ['pink','blue'])if(antiBlockWin(c))return endGame(c,'目標營地全部位置填滿（對方波子計作已填），防封死規則判勝');
   if(moveNo>=360){const a=arrived('pink'),b=arrived('blue');return endGame(a===b?(turn==='pink'?'blue':'pink'):(a>b?'pink':'blue'),'步數上限判定');}
+  const k=gameNo+':'+moveSeq+':'+turn;if(k===settleChecked)return;settleChecked=k; // no-move scan once per move, not every tick
   if(!legalPaths(turn).length)endGame(turn==='pink'?'blue':'pink','無路可走');
 }
+function moveAnimMs(p){const seg=p.length-1,a=parse(p[0]),b=parse(p[1]),jump=Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1])>1;
+  return jump?Math.round(seg*Math.max(150,Math.min(320,1400/seg))):340;}
 function applyMove(c,p){
-  delete board[p[0]];board[p[p.length-1]]=c;lastMove=p;moveNo++;turn=c==='pink'?'blue':'pink';turnStartedAt=now();timeoutCounted=false;aiAt=now()+650;settle();
+  delete board[p[0]];board[p[p.length-1]]=c;lastMove=p;moveNo++;
+  const a=parse(p[0]),b=parse(p[1]),kind=(Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1])>1)?'jump':'step';
+  // Broadcast the full path (with a monotonic seq) so every client — mover,
+  // opponent and spectators — can replay the same hop-by-hop animation.
+  moveEvent={seq:++moveSeq,gameNo,moveNo,color:c,path:[...p],kind,durationMs:moveAnimMs(p),at:now(),board:cells.map(([i,j])=>board[key(i,j)]?board[key(i,j)][0].toUpperCase():'.').join('')};
+  moveEvents=[...moveEvents,moveEvent].slice(-6);
+  turn=c==='pink'?'blue':'pink';turnStartedAt=now();timeoutCounted=false;
+  aiAt=now()+moveEvent.durationMs+300; // let the mover's animation finish before the computer replies
+  settle();
 }
 function aiMove(){
   const c=turn,paths=legalPaths(c);if(!paths.length)return settle();
@@ -163,20 +174,21 @@ function join(body){
 }
 function nextGame(){const seated=['pink','blue'].filter(c=>seats[c].type==='human').map(c=>players.get(seats[c].token)).filter(Boolean);restartAfterLeave(seated[0]||null);}
 function tick(){
-  const t=now();
+  const t=now(),before=phase+'|'+moveNo+'|'+winner+'|'+timeouts.pink+','+timeouts.blue;
   if(phase==='battle'){
-    settle();if(phase!=='battle')return;
-    if(seats[turn].type==='computer'&&t>=aiAt)return aiMove();
-    if(seats[turn].type==='human'){
+    settle();
+    if(phase==='battle'&&seats[turn].type==='computer'&&t>=aiAt)aiMove();
+    else if(phase==='battle'&&seats[turn].type==='human'){
       const el=(t-turnStartedAt)/1000;
-      if(el>=30&&!timeoutCounted){timeoutCounted=true;timeouts[turn]++;if(timeouts[turn]>=2)return endGame(turn==='pink'?'blue':'pink','超時兩次判輸');}
-      if(el>=45)return endGame(turn==='pink'?'blue':'pink','單步超時45秒判輸');
+      if(el>=30&&!timeoutCounted){timeoutCounted=true;timeouts[turn]++;if(timeouts[turn]>=2)endGame(turn==='pink'?'blue':'pink','超時兩次判輸');}
+      if(phase==='battle'&&el>=45)endGame(turn==='pink'?'blue':'pink','單步超時45秒判輸');
     }
   }
   // report: no time limit, no auto-advance. Staying players chat; a seated player leaving restarts at once.
+  if(before!==phase+'|'+moveNo+'|'+winner+'|'+timeouts.pink+','+timeouts.blue)broadcast(); // computer move / timeout reaches clients at once
 }
 setInterval(()=>{try{tick();}catch(e){console.error(e);}},200);
-setInterval(()=>{try{cleanup();broadcast();}catch(e){}},700);
+setInterval(()=>{try{cleanup();broadcast();}catch(e){}},1000); // actions/tick broadcast immediately; this is only the clock/heartbeat refresh
 function snapshot(p){
   const q=queueList(),qi=p?q.findIndex(x=>x.token===p.token):-1;
   const latestChat=p?chat.filter(m=>m.seq>p.chatAfter).slice(-1):[];
@@ -187,7 +199,7 @@ function snapshot(p){
     arrived:{pink:arrived('pink'),blue:arrived('blue')},timeouts,
     clock:phase==='battle'?Math.max(0,45-(now()-turnStartedAt)/1000):null,
     me:p?{role:p.role,pref:p.pref,intent:p.intent||'spectate',queue:qi>=0?qi+1:0,vote:p.vote}:null,
-    spectators:q.length,lastMove,chat:latestChat,voices:latestVoice};
+    spectators:q.length,lastMove,moveEvent,moveEvents,chat:latestChat,voices:latestVoice};
 }
 const sse=new Set();
 function broadcast(){for(const c of [...sse]){const p=players.get(c.token);if(!p){sse.delete(c);try{c.res.end();}catch(e){}continue;}if(c.res.writableLength>1048576){sse.delete(c);try{c.res.end();}catch(e){}continue;}try{c.res.write('event: state\ndata: '+JSON.stringify(snapshot(p))+'\n\n');}catch(e){sse.delete(c);}}}

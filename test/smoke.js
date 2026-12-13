@@ -14,9 +14,20 @@ async function main(){
     let s=await state(a.j.token);assert.equal(s.me.role,'blue');assert.equal(s.seats.pink.type,'computer');assert.equal(s.board.length,81);
     assert.equal([...s.board].filter(c=>c==='P').length,15);assert.equal([...s.board].filter(c=>c==='B').length,15);
     await new Promise(res=>setTimeout(res,900));s=await state(a.j.token);assert.equal(s.turn,'blue','computer moved');
+    // move path broadcast: opponent/spectator clients replay the same animation
+    assert(s.moveEvent,'computer move broadcast as moveEvent');
+    assert.equal(s.moveEvent.color,'pink');assert(s.moveEvent.path.length>=2,'full path broadcast');
+    assert.deepEqual(s.lastMove,s.moveEvent.path,'lastMove kept for compatibility');
+    assert(['step','jump'].includes(s.moveEvent.kind));assert(s.moveEvent.seq>=1);
+    assert(s.moveEvent.durationMs>=120&&s.moveEvent.durationMs<=1500,'animation duration moderate');
+    assert.equal(s.moveEvent.board.length,81,'event carries board-after-move for queued replay');
+    assert.equal(s.moveEvents[s.moveEvents.length-1].seq,s.moveEvent.seq,'recent moveEvents include latest');
+    const cpuSeq=s.moveEvent.seq;
     // legal move via server legal paths
     const paths=_test.legalPaths('blue');assert(paths.length>0);
     let mv=await post('/api/move',{token:a.j.token,path:paths[0]});assert.equal(mv.j.ok,true,JSON.stringify(mv.j));
+    s=await state(a.j.token);assert.equal(s.moveEvent.color,'blue','own move broadcast too');
+    assert.deepEqual(s.moveEvent.path,paths[0],'own full path broadcast');assert(s.moveEvent.seq>cpuSeq,'move seq monotonic');
     // chat latest 1 line + voice upload
     await post('/api/chat',{token:a.j.token,text:'你好🌸'});
     s=await state(a.j.token);assert.equal(s.chat.length,1);assert.equal(s.chat[0].name,'粉藍棋士');
@@ -33,12 +44,20 @@ async function main(){
     const bd={};bd['4,4']='pink';bd['4,5']='blue';_test.setBoard(bd);
     assert.equal(_test.validPath('pink',['4,4','4,6']),true,'jump over marble');
     assert.equal(_test.validPath('pink',['4,4','4,5']),false,'cannot land on marble');
+    // chain jump broadcasts every landing so clients hop segment by segment
+    _test.setPhase('battle');_test.applyMove('pink',['4,4','4,6']);
+    let ev=_test.snapshot(p1).moveEvent;assert.equal(ev.kind,'jump');assert.deepEqual(ev.path,['4,4','4,6']);
+    const bdJ={};bdJ['4,0']='pink';bdJ['4,1']='blue';bdJ['4,3']='blue';_test.setBoard(bdJ);_test.setPhase('battle');
+    _test.applyMove('pink',['4,0','4,2','4,4']);
+    ev=_test.snapshot(p1).moveEvent;assert.equal(ev.kind,'jump');assert.deepEqual(ev.path,['4,0','4,2','4,4'],'chain path has every landing');
+    assert.equal(ev.durationMs,640,'two hops at 320ms each');assert(ev.seq>cpuSeq,'seq keeps increasing across games');
     // anti-blocking: pink target camp full with 14 pink + 1 blue
     const bd2={};for(let i=0;i<9;i++)for(let j=0;j<9;j++){if(i+j>11)bd2[i+','+j]='pink';}
     bd2['8,8']='blue';bd2['0,0']='blue';_test.setBoard(bd2);_test.setPhase('battle');_test.tick();
     let gs=_test.getState();assert.equal(gs.phase,'report');assert.equal(gs.winner,'pink','anti-blocking win');
     // logout clears chat and resets when last human leaves
     _test.reset();const p2=_test.join({side:'pink',mode:'computer'});
+    s=await state(p2.token);assert.equal(s.moveEvent,null,'new game: no stale move animation');assert.equal(s.moveEvents.length,0);
     await post('/api/chat',{token:p2.token,text:'清空測試'});
     let lo=await post('/api/leave',{token:p2.token});assert.equal(lo.j.ok,true);
     gs=_test.getState();assert.equal(gs.chat.length,0);assert.equal(gs.phase,'lobby');
@@ -158,6 +177,30 @@ async function main(){
     assert.match(html,/function syncMusicMode\(\)/);assert.match(html,/syncMusicMode\(\);\}/,'render/reset sync music mode with game state');
     assert.match(html,/duckMusic\(true\)/);assert.match(html,/duckMusic\(false\)/,'music ducks while voice plays');
     assert.match(html,/if\(musicOn\)unlockAudio\(\);else stopMusic\(\);/,'music icon toggle still controls playback');
+    // --- client move animation: glide steps, hop chain jumps, route + landing rings
+    assert.match(html,/requestAnimationFrame/,'animation driven by rAF');
+    assert.match(html,/animQueue/);assert.match(html,/s\.moveEvents/,'client consumes broadcast move paths');
+    assert.match(html,/lastMoveSeq===null/,'first sight/refresh baselines seq, never replays old move');
+    assert.match(html,/routeLine/);assert.match(html,/routeDone/);assert.match(html,/landRing/,'route trajectory and landing rings drawn');
+    assert.match(html,/Math\.sin\(Math\.PI\*t\)\*27/,'jump hops rise and fall');
+    assert.match(html,/13\*\(1-\.45\*air\)/,'shadow shrinks while airborne');
+    assert.match(html,/hideDest/,'moving marble hidden at destination while animating');
+    assert.match(html,/function pick\(k\)\{if\(anim\|\|animQueue\.length\|\|busy/,'no picking during animation');
+    assert.match(html,/async function move\(path\)\{if\(busy\|\|anim\|\|animQueue\.length/,'no double-tap move during animation');
+    assert.match(html,/function resetToLogin\(msg\)\{[^}]*cancelAnim\(\)/,'logout leaves no animation residue');
+    assert.match(html,/cancelAnim\(\);lastMoveSeq=s\.moveEvent/,'new game cancels old animation');
+    assert.match(html,/棋子移動中/,'status shows move in progress');
+    // --- login cover: embedded, normal proportions, title never cropped
+    assert.match(html,/id="cover" class="cover" src="data:image\/webp;base64,/,'cover embedded as compressed webp');
+    assert.match(html,/\.cover\{[^}]*aspect-ratio:1\/2;object-fit:contain/,'cover keeps 1:2 ratio, no stretch/crop');
+    assert.match(html,/每邊15粒三角形營地/,'cover alt notes 15-marble triangle camps');
+    assert(html.indexOf('id="cover"')<html.indexOf('選擇你嘅一方'),'login controls below the cover');
+    assert(html.length<200000,'homepage stays light with embedded cover: '+html.length);
+    assert.match(html,/lastBoardSig/,'clock/chat refreshes skip rebuilding board SVG');
+    const serverSrc=require('fs').readFileSync(require('path').join(__dirname,'..','server.js'),'utf8');
+    assert.match(serverSrc,/cleanup\(\);broadcast\(\);\}catch\(e\)\{\}\},1000\)/,'heartbeat broadcast slowed, actions broadcast immediately');
+    assert.match(serverSrc,/settleChecked/,'no-move scan cached per move');
+    assert.match(html,/animQueue\.length>=2\)d\*=.55/,'queued moves speed up, game not dragged');
 
     console.log('SMOKE TEST PASSED');
   }finally{server.close();setTimeout(()=>process.exit(0),100);}
