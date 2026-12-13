@@ -42,6 +42,63 @@ async function main(){
     await post('/api/chat',{token:p2.token,text:'清空測試'});
     let lo=await post('/api/leave',{token:p2.token});assert.equal(lo.j.ok,true);
     gs=_test.getState();assert.equal(gs.chat.length,0);assert.equal(gs.phase,'lobby');
+    
+    // --- regression: voice delivered once, no sender echo, other player hears once
+    _test.reset();
+    const va=await post('/api/join',{side:'pink',mode:'computer',clientId:'voice-a-123456'});
+    const vb=await post('/api/join',{side:'blue',mode:'computer',clientId:'voice-b-123456'});
+    await post('/api/voice',{token:va.j.token,mime:'audio/webm',data:fakeAudio});
+    s=await state(va.j.token);assert.equal(s.voices.length,0,'sender must not hear own voice echo');
+    s=await state(vb.j.token);assert.equal(s.voices.length,1,'other player hears voice');
+    await fetch(base+'/api/ping?token='+vb.j.token+'&voiceAck='+s.voices[0].seq);s=await state(vb.j.token);assert.equal(s.voices.length,0,'voice must not repeat after ack');
+    // --- regression: refresh/reconnect with same clientId resumes seat, no duplicate
+    _test.reset();
+    const r1=await post('/api/join',{side:'pink',mode:'computer',clientId:'refresh-123456'});
+    const r2=await post('/api/join',{side:'pink',mode:'computer',clientId:'refresh-123456'});
+    assert.equal(r2.j.token,r1.j.token,'same client resumes same session');
+    s=await state(r2.j.token);assert.equal(s.me.role,'pink');assert.equal(_test.getState().players.size,1);
+    let ping=await fetch(base+'/api/ping?token='+r1.j.token);assert.equal(ping.status,200);
+    // --- regression: stale disconnected waiting holder cleaned, does not block new player
+    _test.reset();
+    const w1=await post('/api/join',{side:'pink',mode:'wait',clientId:'stale-wait-123'});
+    const holder=_test.getState().players.get(w1.j.token);holder.disconnectedAt=Date.now()-21000;holder.lastSeen=Date.now()-21000;
+    _test.cleanup();assert.equal(_test.getState().players.size,0,'stale disconnected player removed');
+    assert.equal(_test.getState().phase,'lobby');assert.equal(_test.getState().seats.pink.type,'empty');
+    const w2=await post('/api/join',{side:'pink',mode:'computer',clientId:'fresh-player-12'});
+    s=await state(w2.j.token);assert.equal(s.me.role,'pink','new player not blocked by stale');
+    // --- regression: leave vs computer with spectator remaining clears computer seat
+    const sp=await post('/api/join',{side:'blue',mode:'spectate',clientId:'spectator-12345'});
+    await post('/api/leave',{token:w2.j.token});
+    gs=_test.getState();assert.equal(gs.phase,'lobby');
+    assert.equal(gs.seats.pink.type,'empty');assert.equal(gs.seats.blue.type,'empty','no lingering computer seat in lobby');
+    // --- regression: join during report queues as spectator, does not start battle
+    _test.reset();
+    const g1=await post('/api/join',{side:'pink',mode:'computer',clientId:'report-a-123456'});
+    await post('/api/resign',{token:g1.j.token});
+    const g2=await post('/api/join',{side:'blue',mode:'computer',clientId:'report-b-123456'});
+    s=await state(g2.j.token);assert.equal(s.phase,'report');assert.equal(s.me.role,'spectator');assert.equal(s.me.queue,1);
+    // --- regression: vote leave frees session (back to login), queued spectator seats vs computer
+    _test.setPhase('vote');
+    await post('/api/vote',{token:g1.j.token,choice:'leave'});
+    let gone=await fetch(base+'/api/state?token='+g1.j.token);assert.equal(gone.status,401,'vote leave ends session');
+    s=await state(g2.j.token);assert.equal(s.phase,'battle');assert.equal(s.me.role,'blue','queued spectator priority into new game');
+    assert.equal(s.seats.pink.type,'computer');
+    // --- regression: wait mode second human starts battle; spectator queue priority on continue
+    _test.reset();
+    const h1=await post('/api/join',{side:'pink',mode:'wait',clientId:'wait-human-1234'});
+    s=await state(h1.j.token);assert.equal(s.phase,'waiting');assert.equal(s.seats.blue.type,'empty','wait mode has no computer seat');
+    const h2=await post('/api/join',{side:'blue',mode:'wait',clientId:'wait-human-5678'});
+    s=await state(h2.j.token);assert.equal(s.phase,'battle');assert.equal(s.me.role,'blue');
+    const h3=await post('/api/join',{side:'pink',mode:'spectate',clientId:'queue-spec-1234'});
+    await post('/api/resign',{token:h1.j.token});_test.setPhase('vote');
+    await post('/api/vote',{token:h1.j.token,choice:'continue'});
+    await post('/api/vote',{token:h2.j.token,choice:'continue'});
+    s=await state(h3.j.token);assert.equal(s.phase,'battle');assert.equal(s.me.role,'pink','queued spectator gets preferred side first');
+    // --- client regression markers: session resume, ping, sticky chat, no mojibake
+    const html=await (await fetch(base+'/')).text();
+    assert.match(html,/sakuraToken/);assert.match(html,/\/api\/ping/);assert.match(html,/position:sticky/);
+    assert.equal(html.includes('\uFFFD'),false,'no mojibake in client');
+
     console.log('SMOKE TEST PASSED');
   }finally{server.close();setTimeout(()=>process.exit(0),100);}
 }

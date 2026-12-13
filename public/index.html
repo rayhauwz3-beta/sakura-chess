@@ -12,7 +12,7 @@ button{border:1px solid rgba(213,140,175,.85);background:linear-gradient(180deg,
 .dot{display:inline-block;width:19px;height:19px;border-radius:50%;vertical-align:-4px;margin-right:7px;box-shadow:inset -3px -4px 6px rgba(0,0,0,.18),inset 3px 3px 5px #fff,0 2px 4px rgba(120,50,90,.25)}
 .pink{background:radial-gradient(circle at 32% 28%,#fff 0 12%,#ffc2da 34%,#ff8fbc 62%,#df4f91)}.blue{background:radial-gradient(circle at 32% 28%,#fff 0 12%,#bde4ff 34%,#79bdf5 62%,#3586d8)}
 #boardBox{padding:0;margin:0}
-svg{width:min(100%,calc((100dvh - 318px)*.839));height:auto;display:block;margin:auto;filter:drop-shadow(0 14px 22px rgba(140,70,105,.18))}
+svg{width:min(100%,max(250px,calc((100dvh - 318px)*.839)));height:auto;display:block;margin:auto;filter:drop-shadow(0 14px 22px rgba(140,70,105,.18))}
 .cell{fill:rgba(255,250,240,.96);stroke:#d9c49c;stroke-width:1}.cellIn{fill:#eadfc6}.line{stroke:rgba(205,178,124,.55);stroke-width:1}
 .marble{cursor:pointer}.sel{stroke:#c99a1d;stroke-width:4}.dest{fill:rgba(255,214,95,.72);stroke:#c99a1d;stroke-width:2.5;cursor:pointer;animation:pulse .9s infinite alternate}@keyframes pulse{to{opacity:.42}}
 .panel{background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,245,248,.82));border:1px solid rgba(229,169,195,.9);border-radius:20px;padding:14px;margin:10px 0;text-align:center;box-shadow:0 10px 28px rgba(150,70,110,.16),inset 0 1px #fff}
@@ -20,12 +20,12 @@ svg{width:min(100%,calc((100dvh - 318px)*.839));height:auto;display:block;margin
 .actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}.actions button{flex:1;min-width:102px;padding:11px 8px}
 #joinCpu,#voteYes{background:linear-gradient(180deg,#ff9fc6,#e75496);color:#fff;border-color:#d94f8d}
 #status{text-align:center;font-weight:800;color:#8c2f56;margin:5px 4px;min-height:21px;font-size:14px;text-shadow:0 1px #fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#chat{height:42px;min-height:42px;max-height:42px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.66);border:1px solid rgba(229,169,195,.75);border-radius:14px;padding:0 12px;white-space:nowrap;text-overflow:ellipsis;font-family:"Hiragino Mincho ProN","Songti TC",serif;letter-spacing:.08em;box-shadow:inset 0 1px #fff}
-.inputRow{display:flex;gap:7px;margin-top:7px;background:rgba(255,255,255,.72);border:1px solid rgba(229,169,195,.7);border-radius:999px;padding:5px;box-shadow:0 6px 18px rgba(150,70,110,.14)}
+#chat{position:sticky;bottom:64px;z-index:5;height:42px;min-height:42px;max-height:42px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:rgba(255,250,252,.92);border:1px solid rgba(229,169,195,.75);border-radius:14px;padding:0 12px;white-space:nowrap;text-overflow:ellipsis;font-family:"Hiragino Mincho ProN","Songti TC",serif;letter-spacing:.08em;box-shadow:inset 0 1px #fff}
+.inputRow{position:sticky;bottom:calc(6px + env(safe-area-inset-bottom));z-index:5;display:flex;gap:7px;margin-top:7px;background:rgba(255,250,252,.95);border:1px solid rgba(229,169,195,.7);border-radius:999px;padding:5px;box-shadow:0 6px 18px rgba(150,70,110,.14)}
 input{flex:1;min-width:0;border:0;outline:0;border-radius:999px;padding:8px 10px;font-size:16px;background:transparent;color:#6b2947}
 #talk{background:linear-gradient(180deg,#62aef0,#3586d8);color:#fff;border-color:#3586d8;font-weight:900;white-space:nowrap}#talk.rec{background:linear-gradient(180deg,#ff9fc6,#e75496);border-color:#e75496}#send{white-space:nowrap}
 #overlay{position:fixed;inset:0;display:none;place-items:center;background:rgba(255,240,246,.72);z-index:9;text-align:center;padding:20px}
-@media(max-height:760px){h1{font-size:23px}.chip{padding:5px 10px;font-size:13px}.panel{padding:9px}svg{width:min(100%,calc((100dvh - 292px)*.839))}#status{font-size:12px}}
+@media(max-height:760px){h1{font-size:23px}.chip{padding:5px 10px;font-size:13px}.panel{padding:9px}svg{width:min(100%,max(240px,calc((100dvh - 292px)*.839)))}#status{font-size:12px}}
 @media(max-width:380px){.wrap{padding-left:8px;padding-right:8px}h1{font-size:23px}button{padding:7px 9px}.chip{font-size:13px}#talk{font-size:13px}}
 </style></head><body><div class="sakura"></div><div id="petals"></div>
 <div class="wrap">
@@ -33,7 +33,7 @@ input{flex:1;min-width:0;border:0;outline:0;border-radius:999px;padding:8px 10px
 <div id="login" class="panel">
  <div style="margin-bottom:9px;font-weight:800">選擇你嘅一方</div>
  <div class="sideRow"><button id="sidePink"><span class="dot pink"></span>粉紅方</button><button id="sideBlue"><span class="dot blue"></span>粉藍方</button></div>
- <p>固定暱稱：粉紅棋士／粉藍棋士／觀戰者</p>
+ <p>固定暱稱：粉紅棋士／粉藍棋士／觀戰者<br><small>即刻對電腦（電腦愈玩愈強）・等待真人・觀戰排隊；對電腦期間真人可即時取代電腦位，棋盤自動轉動你嗰方喺下方。</small></p>
  <div class="actions"><button id="joinCpu">即刻對電腦</button><button id="joinWait">等待真人</button><button id="joinSpec">觀戰</button></div>
 </div>
 <div id="game" style="display:none">
@@ -50,23 +50,40 @@ input{flex:1;min-width:0;border:0;outline:0;border-radius:999px;padding:8px 10px
 <script>
 'use strict';
 const $=id=>document.getElementById(id),DIRS=[[1,0],[-1,0],[0,1],[0,-1],[1,-1],[-1,1]];
-let token=null,state=null,side='pink',selected=null,dests=new Map(),es=null,pollTimer=null,lastVoiceSeq=0,busy=false;
+let token=null,state=null,side='pink',selected=null,dests=new Map(),es=null,pollTimer=null,pingTimer=null,lastVoiceSeq=0,busy=false,connGen=0,netDown=false;
+const clientId=(()=>{try{let id=sessionStorage.getItem('sakuraClientId');if(!id){id=(crypto.randomUUID?crypto.randomUUID():'c'+Date.now()+Math.random().toString(36).slice(2));sessionStorage.setItem('sakuraClientId',id);}return id;}catch(e){return 'c'+Date.now();}})();
 for(let n=0;n<7;n++){const p=document.createElement('div');p.className='petal';p.style.left=(Math.random()*100)+'vw';p.style.top=(-5-Math.random()*20)+'vh';p.style.animationDelay=(-Math.random()*11)+'s';$('petals').appendChild(p);}
 function setSide(s){side=s;$('sidePink').classList.toggle('chosen',s==='pink');$('sideBlue').classList.toggle('chosen',s==='blue');if(state)render();}
 $('sidePink').onclick=()=>setSide('pink');$('sideBlue').onclick=()=>setSide('blue');setSide('pink');
 async function api(path,body){const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),12000);
  try{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{}),signal:ctl.signal});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j;}finally{clearTimeout(to);}}
 async function join(mode){if(busy)return;busy=true;unlockAudio();
- try{const j=await api('/api/join',{side,mode});token=j.token;$('login').style.display='none';$('game').style.display='block';$('logout').style.display='';$('chat').textContent='如有天櫻花再開';connect();}
+ try{const j=await api('/api/join',{side,mode,clientId});token=j.token;try{sessionStorage.setItem('sakuraToken',token);}catch(e){}$('login').style.display='none';$('game').style.display='block';$('logout').style.display='';$('chat').textContent='如有天櫻花再開';connect();}
  catch(e){show('連線重試中，請再撳一次');}finally{busy=false;}}
 $('joinCpu').onclick=()=>join('computer');$('joinWait').onclick=()=>join('wait');$('joinSpec').onclick=()=>join('spectate');
-function connect(){stopConnect();let got=false;
- try{es=new EventSource('/api/events?token='+encodeURIComponent(token));es.addEventListener('state',e=>{got=true;onState(JSON.parse(e.data));});es.onerror=()=>{if(!got)startPoll();};}catch(e){startPoll();}
- setTimeout(()=>{if(!got)startPoll();},2600);}
-function startPoll(){if(pollTimer)return;const run=async()=>{if(!token||document.hidden)return;try{const r=await fetch('/api/state?token='+encodeURIComponent(token));if(r.ok)onState(await r.json());}catch(e){}};run();pollTimer=setInterval(run,900);}
-function stopConnect(){if(es){es.close();es=null;}if(pollTimer){clearInterval(pollTimer);pollTimer=null;}}
+function connect(){stopConnect();const gen=++connGen;let got=false;
+ try{es=new EventSource('/api/events?token='+encodeURIComponent(token));
+  es.addEventListener('state',e=>{got=true;netDown=false;if(pollTimer){clearInterval(pollTimer);pollTimer=null;}try{onState(JSON.parse(e.data));}catch(err){}});
+  es.onerror=()=>{if(gen!==connGen||!token)return;netDown=true;if(state)render();startPoll();};
+ }catch(e){startPoll();}
+ setTimeout(()=>{if(gen===connGen&&!got&&token)startPoll();},2600);
+ pingTimer=setInterval(async()=>{if(!token||document.hidden)return;
+  try{const r=await fetch('/api/ping?token='+encodeURIComponent(token)+'&voiceAck='+lastVoiceSeq);if(r.status===401)resetToLogin('登入已完結，請重新選擇一方入局');}
+  catch(e){netDown=true;}},10000);}
+function startPoll(){if(pollTimer||!token)return;const gen=connGen;
+ const run=async()=>{if(!token||gen!==connGen||document.hidden)return;
+  try{const r=await fetch('/api/state?token='+encodeURIComponent(token)+'&voiceAck='+lastVoiceSeq);
+   if(r.status===401)return resetToLogin('登入已完結，請重新選擇一方入局');
+   if(r.ok){netDown=false;onState(await r.json());}}catch(e){netDown=true;if(state)render();}};
+ run();pollTimer=setInterval(run,900);}
+function stopConnect(){connGen++;if(es){es.close();es=null;}if(pollTimer){clearInterval(pollTimer);pollTimer=null;}if(pingTimer){clearInterval(pingTimer);pingTimer=null;}}
+function resetToLogin(msg){token=null;state=null;selected=null;dests=new Map();stopConnect();
+ try{sessionStorage.removeItem('sakuraToken');}catch(e){}
+ $('chat').textContent='如有天櫻花再開';$('chatInput').value='';
+ $('game').style.display='none';$('login').style.display='block';$('logout').style.display='none';
+ if(msg)show(msg);}
 function onState(s){state=s;render();
- for(const v of s.voices||[]){if(v.seq>lastVoiceSeq){lastVoiceSeq=v.seq;playVoice(v);}}
+ let heard=false;for(const v of s.voices||[]){if(v.seq>lastVoiceSeq){lastVoiceSeq=v.seq;heard=true;playVoice(v);}}if(heard&&token)fetch('/api/ping?token='+encodeURIComponent(token)+'&voiceAck='+lastVoiceSeq).catch(()=>{});
  const c=(s.chat||[]).slice(-1)[0];if(c)$('chat').textContent=c.name+'：'+c.text;}
 function cells(){const a=[];for(let i=0;i<9;i++)for(let j=0;j<9;j++)a.push([i,j]);return a;}
 function boardMap(){const m={};cells().forEach(([i,j],idx)=>{const ch=state.board[idx];if(ch!=='.')m[i+','+j]=ch==='P'?'pink':'blue';});return m;}
@@ -78,8 +95,8 @@ function legalFrom(start){const b=boardMap(),out=new Map(),[i,j]=start.split(','
  return out;}
 function pos(i,j){let a=i,b=j;const mySide=state&&state.me&&state.me.role!=='spectator'?state.me.role:side;
  if(mySide==='pink'){a=8-i;b=8-j;}return [260+(a-b)*30,42+(a+b)*33];}
-function chip(el,c){const s=state.seats[c],you=state.me.role===c?'・你':'',clock=state.phase==='battle'&&state.turn===c&&state.clock!=null?'　⏱ '+Math.ceil(state.clock)+' 秒':'';
- el.innerHTML='<span><span class="dot '+c+'"></span>'+s.name+(c==='pink'?'（粉紅）':'（粉藍）')+you+'</span><span>到達 '+state.arrived[c]+'/15'+clock+'</span>';
+function chip(el,c){const s=state.seats[c],you=state.me.role===c?'・你':'',clock=state.phase==='battle'&&state.turn===c&&state.clock!=null?(state.clock>15?'　⏱ '+Math.ceil(state.clock-15)+' 秒':'　⏱ 超時！'+Math.ceil(state.clock)+' 秒判輸'):'',tos=state.timeouts&&state.timeouts[c]?'　超時 '+state.timeouts[c]+'/2':'';
+ el.innerHTML='<span><span class="dot '+c+'"></span>'+s.name+(c==='pink'?'（粉紅）':'（粉藍）')+you+'</span><span>到達 '+state.arrived[c]+'/15'+tos+clock+'</span>';
  el.classList.toggle('turn',state.phase==='battle'&&state.turn===c);}
 function render(){if(!state)return;const mySide=state.me.role!=='spectator'?state.me.role:side,top=mySide==='pink'?'blue':'pink';
  chip($('topChip'),top);chip($('botChip'),mySide);
@@ -90,44 +107,48 @@ function render(){if(!state)return;const mySide=state.me.role!=='spectator'?stat
  +'<linearGradient id="goldG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8cf8a"/><stop offset=".5" stop-color="#b98a2e"/><stop offset="1" stop-color="#ecd28f"/></linearGradient></defs>'
  +'<polygon points="260,14 514,296 260,606 6,296" fill="url(#boardG)" fill-opacity=".88" stroke="url(#goldG)" stroke-width="3.5" stroke-linejoin="round"/>'
  +'<polygon points="260,28 498,296 260,592 22,296" fill="none" stroke="rgba(201,154,29,.45)" stroke-width="1.2" stroke-linejoin="round"/>'
- +'<polygon points="260,30 394,184 126,184" fill="rgba(255,170,205,.28)"/>'
- +'<polygon points="260,590 126,436 394,436" fill="rgba(125,190,245,.26)"/>'
+ +'<polygon points="260,30 394,184 126,184" fill="'+(mySide==='pink'?'rgba(125,190,245,.26)':'rgba(255,170,205,.28)')+'"/>'
+ +'<polygon points="260,590 126,436 394,436" fill="'+(mySide==='pink'?'rgba(255,170,205,.28)':'rgba(125,190,245,.26)')+'"/>'
  +'<circle cx="260" cy="14" r="5" fill="#fff" stroke="#c99a1d"/><circle cx="514" cy="296" r="5" fill="#fff" stroke="#c99a1d"/><circle cx="260" cy="606" r="5" fill="#fff" stroke="#c99a1d"/><circle cx="6" cy="296" r="5" fill="#fff" stroke="#c99a1d"/>';
  for(const[i,j]of cells())for(const[di,dj]of[[1,0],[0,1],[1,-1]]){const ni=i+di,nj=j+dj;if(ni<9&&nj>=0&&nj<9){const[x1,y1]=pos(i,j),[x2,y2]=pos(ni,nj);h+='<line class="line" x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'"/>';}}
  for(const[i,j]of cells()){const[x,y]=pos(i,j),k=i+','+j,cls=i+j<5?'cell campP':i+j>11?'cell campB':'cell';
   h+='<circle class="'+cls+'" cx="'+x+'" cy="'+y+'" r="15"/><circle class="cellIn" cx="'+x+'" cy="'+y+'" r="4.5"/>';
-  if(dests.has(k))h+='<circle class="dest" data-dest="'+k+'" cx="'+x+'" cy="'+y+'" r="11"/>';
-  if(b[k]){const pk=b[k]==='pink';h+='<g class="marble" data-cell="'+k+'"><ellipse cx="'+x+'" cy="'+(y+14)+'" rx="13" ry="4.5" fill="rgba(110,50,85,.28)"/><circle cx="'+x+'" cy="'+y+'" r="16.5" fill="url(#g'+(pk?'p':'b')+')" stroke="'+(pk?'#c93d7d':'#2b74bd')+'" stroke-width="1.2" class="'+(selected===k?'sel':'')+'"/><ellipse cx="'+(x-6)+'" cy="'+(y-7)+'" rx="5.5" ry="3.6" fill="rgba(255,255,255,.95)" transform="rotate(-28 '+(x-6)+' '+(y-7)+')"/><text x="'+(x+3)+'" y="'+(y+8)+'" text-anchor="middle" font-size="12" fill="rgba(255,255,255,.92)">✿</text></g>';}}
+  if(dests.has(k))h+='<circle class="dest" cx="'+x+'" cy="'+y+'" r="11"/><circle data-dest="'+k+'" cx="'+x+'" cy="'+y+'" r="23" fill="transparent" style="cursor:pointer"/>';
+  if(b[k]){const pk=b[k]==='pink';h+='<g class="marble" data-cell="'+k+'"><circle cx="'+x+'" cy="'+y+'" r="24" fill="transparent"/>'+'<ellipse cx="'+x+'" cy="'+(y+14)+'" rx="13" ry="4.5" fill="rgba(110,50,85,.28)"/><circle cx="'+x+'" cy="'+y+'" r="16.5" fill="url(#g'+(pk?'p':'b')+')" stroke="'+(pk?'#c93d7d':'#2b74bd')+'" stroke-width="1.2" class="'+(selected===k?'sel':'')+'"/><ellipse cx="'+(x-6)+'" cy="'+(y-7)+'" rx="5.5" ry="3.6" fill="rgba(255,255,255,.95)" transform="rotate(-28 '+(x-6)+' '+(y-7)+')"/><text x="'+(x+3)+'" y="'+(y+8)+'" text-anchor="middle" font-size="12" fill="rgba(255,255,255,.92)">✿</text></g>';}}
  svg.innerHTML=h;
  svg.querySelectorAll('[data-cell]').forEach(el=>el.onclick=()=>pick(el.dataset.cell));
  svg.querySelectorAll('[data-dest]').forEach(el=>el.onclick=()=>move(dests.get(el.dataset.dest)));
  let st='';
- if(state.phase==='waiting')st='等待真人加入…（真人可即時取代電腦位）';
- else if(state.phase==='battle')st=state.me.role==='spectator'?('觀戰中・排隊第 '+state.me.queue+' 位'):(state.turn===state.me.role?'輪到你行：撳一粒波子，再撳發光位置（可連跳）':'對方思考中…');
- else if(state.phase==='report')st=state.seats[state.winner].name+' 勝出 — '+state.winReason;
- else if(state.phase==='vote')st='是否繼續新局？排隊觀戰者優先加入';
- $('status').textContent=st;$('voteBox').style.display=state.phase==='vote'?'flex':'none';
+ const remain=state.phaseEndsAt?Math.max(0,Math.ceil((state.phaseEndsAt-Date.now())/1000)):0;
+ if(state.phase==='waiting')st=state.me.role==='spectator'?('你揀嘅一方已有人，觀戰排隊第 '+state.me.queue+' 位'):'等待真人加入…真人入嚟即刻開局';
+ else if(state.phase==='battle')st=state.me.role==='spectator'?('觀戰中・排隊第 '+state.me.queue+' 位，完局優先入局'):(state.turn===state.me.role?'輪到你行：撳一粒波子，再撳發光位置（可連跳）':'對方思考中…');
+ else if(state.phase==='report')st=state.seats[state.winner].name+' 勝出 — '+state.winReason+'（'+remain+' 秒）';
+ else if(state.phase==='vote')st=(state.me.role==='spectator'?('排隊第 '+state.me.queue+' 位，優先加入新局'):state.me.vote?'已選擇，等待其他玩家…':'是否繼續新局？')+'（'+remain+' 秒）';
+ else if(state.phase==='lobby')st=state.me.role==='spectator'?'觀戰等候開局…有玩家入局即刻開始':'等候開局…';
+ if(netDown)st='連線重試中…'+st;
+ $('status').textContent=st;$('voteBox').style.display=state.phase==='vote'&&state.me.role!=='spectator'?'flex':'none';
+ $('voteYes').disabled=$('voteNo').disabled=!!state.me.vote;
  $('resign').style.display=state.phase==='battle'&&state.me.role!=='spectator'?'':'none';}
 function pick(k){if(!state||state.phase!=='battle'||state.turn!==state.me.role)return;const b=boardMap();if(b[k]!==state.me.role)return;selected=k;dests=legalFrom(k);render();}
 async function move(path){if(busy||!path)return;busy=true;selected=null;dests=new Map();
- try{await api('/api/move',{token,path});}catch(e){show('行棋失敗，請再試');}finally{busy=false;render();}}
+ try{await api('/api/move',{token,path});}catch(e){show('行棋失敗，請再試');startPoll();}finally{busy=false;render();}}
 $('resign').onclick=async()=>{if(confirm('確定認輸？'))await api('/api/resign',{token}).catch(()=>{});};
 $('voteYes').onclick=()=>api('/api/vote',{token,choice:'continue'}).catch(()=>{});
 $('voteNo').onclick=()=>api('/api/vote',{token,choice:'leave'}).catch(()=>{});
-$('logout').onclick=async()=>{try{await api('/api/leave',{token});}catch(e){}token=null;state=null;stopConnect();$('chat').textContent='如有天櫻花再開';$('chatInput').value='';$('game').style.display='none';$('login').style.display='block';$('logout').style.display='none';};
-async function sendChat(){const t=$('chatInput').value.trim();if(!t||!token)return;try{await api('/api/chat',{token,text:t});$('chatInput').value='';}catch(e){show('聊天傳送失敗，文字已保留');}}
+$('logout').onclick=async()=>{const t=token;resetToLogin();try{await api('/api/leave',{token:t});}catch(e){}};
+async function sendChat(){const t=$('chatInput').value.trim();if(!t)return;if(!token)return show('請先選擇一方入局，先可以聊天');try{await api('/api/chat',{token,text:t});$('chatInput').value='';}catch(e){show('聊天傳送失敗，文字已保留');}}
 $('send').onclick=sendChat;$('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat();});
 function show(t){$('overlayText').textContent=t;$('overlay').style.display='grid';}
-$('rulesBtn').onclick=()=>show('菱形棋盤每邊15粒。相鄰移動或連續跳過任何波子。每步30秒超時計一次，兩次判輸；45秒即判輸。目標營地全部填滿且至少一粒係自己波子（對方波子計作已填）即勝，防封死。');
+$('rulesBtn').onclick=()=>show('菱形棋盤每邊15粒，粉紅對粉藍。相鄰移動或連續跳過任何波子（連跳）。每步30秒超時計一次，兩次判輸；45秒即判輸。15粒入晒對方營地即勝；目標營地全部填滿且至少一粒係自己波子（對方波子計作已填）亦即勝，防封死。完局報告5秒後詢問繼續，排隊觀戰者優先入新局。');
 // voice hold-to-talk, release sends, max 5s
-let rec=null,chunks=[],recTimer=null;
-async function startRec(e){e.preventDefault();if(!token||rec)return;unlockAudio();
+let rec=null,chunks=[],recTimer=null,talkHeld=false,recStartedAt=0;
+async function startRec(e){e.preventDefault();if(!token)return show('請先選擇一方入局，先可以語音');if(rec)return;talkHeld=true;unlockAudio();
  try{const stream=await navigator.mediaDevices.getUserMedia({audio:true});chunks=[];rec=new MediaRecorder(stream);
-  rec.ondataavailable=ev=>chunks.push(ev.data);rec.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'});rec=null;$('talk').classList.remove('rec');
+  rec.ondataavailable=ev=>chunks.push(ev.data);rec.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());const blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'}),heldMs=Date.now()-recStartedAt;rec=null;$('talk').classList.remove('rec');if(heldMs<250||blob.size<600)return;
    const buf=await blob.arrayBuffer();let bin='';const bytes=new Uint8Array(buf);for(let i=0;i<bytes.length;i+=8192)bin+=String.fromCharCode(...bytes.subarray(i,i+8192));
    try{await api('/api/voice',{token,mime:blob.type,data:btoa(bin)});}catch(err){show('語音傳送失敗');}};
-  rec.start();$('talk').classList.add('rec');recTimer=setTimeout(stopRec,5000);}catch(err){show('需要咪高峰權限先可以語音');}}
-function stopRec(){clearTimeout(recTimer);if(rec&&rec.state!=='inactive')rec.stop();}
+  rec.start();recStartedAt=Date.now();$('talk').classList.add('rec');recTimer=setTimeout(stopRec,5000);if(!talkHeld)stopRec();}catch(err){show('需要咪高峰權限先可以語音');}}
+function stopRec(){talkHeld=false;clearTimeout(recTimer);if(rec&&rec.state!=='inactive')rec.stop();}
 $('talk').addEventListener('pointerdown',startRec);['pointerup','pointerleave','pointercancel'].forEach(ev=>$('talk').addEventListener(ev,stopRec));
 let voiceQueue=[],playing=false;
 function playVoice(v){voiceQueue.push(v);if(playing)return;playing=true;const next=()=>{const x=voiceQueue.shift();if(!x){playing=false;return;}
@@ -143,5 +164,10 @@ function stopMusic(){if(musicTimer){clearInterval(musicTimer);musicTimer=null;}}
 $('music').onclick=()=>{musicOn=!musicOn;$('music').classList.toggle('off',!musicOn);if(musicOn)unlockAudio();else stopMusic();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMusic();else if(musicOn)startMusic();});
 document.addEventListener('pointerdown',unlockAudio,{once:true});
-setInterval(()=>{if(state&&state.phase==='battle')render();},1000);
+setInterval(()=>{if(!state)return;if(selected&&state.phase==='battle'){const mySide=state.me.role!=='spectator'?state.me.role:side;chip($('topChip'),mySide==='pink'?'blue':'pink');chip($('botChip'),mySide);}else if(state.phase==='battle'||state.phase==='report'||state.phase==='vote')render();},1000);
+(async()=>{try{const t=sessionStorage.getItem('sakuraToken');if(!t)return;
+ const r=await fetch('/api/state?token='+encodeURIComponent(t));if(!r.ok){sessionStorage.removeItem('sakuraToken');return;}
+ token=t;const s=await r.json();if(s.me&&s.me.role!=='spectator')side=s.me.role;else if(s.me)side=s.me.pref;setSide(side);
+ $('login').style.display='none';$('game').style.display='block';$('logout').style.display='';onState(s);connect();
+}catch(e){}})();
 </script></body></html>

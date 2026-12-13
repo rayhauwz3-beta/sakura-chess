@@ -70,53 +70,96 @@ function aiMove(){
   if(best)applyMove(c,best);
 }
 function queueList(){return [...players.values()].filter(p=>p.role==='spectator').sort((a,b)=>a.joinedAt-b.joinedAt);}
-function startBattle(){resetBoard();phase='battle';aiAt=now()+650;}
+function startBattle(){resetBoard();phase='battle';aiAt=now()+650;for(const p of players.values())p.vote=null;}
 function seatHuman(p,side){seats[side]={type:'human',token:p.token};p.role=side;}
 function cleanup(){
   const t=now();
-  for(const [tok,p] of [...players])if(t-p.lastSeen>60000&&![...sse].some(c=>c.token===tok))removePlayer(tok,false);
+  for(const [tok,p] of [...players]){
+    const disconnected=p.disconnectedAt&&t-p.disconnectedAt>20000;
+    const silent=t-p.lastSeen>90000;
+    if(disconnected||silent)removePlayer(tok,false);
+  }
 }
 function removePlayer(tok,explicit=true){
   const p=players.get(tok);if(!p)return;players.delete(tok);
   for(const c of [...sse])if(c.token===tok){try{c.res.end();}catch(e){}sse.delete(c);}
   if(p.role==='pink'||p.role==='blue'){
+    const other=p.role==='pink'?'blue':'pink';
     seats[p.role]={type:'empty',token:null};
-    if(phase==='battle'){const other=p.role==='pink'?'blue':'pink';if(seats[other].type==='human')endGame(other,'對方登出認輸');else{phase='lobby';resetBoard();}}
-    else if(phase==='waiting')phase='lobby';
+    if(phase==='battle'){
+      if(seats[other].type==='human')endGame(other,explicit?'對方登出認輸':'對方斷線離開');
+      else{seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};phase='lobby';resetBoard();}
+    }else if(phase==='waiting'||phase==='lobby'){
+      seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};phase='lobby';resetBoard();
+    }
+    // report/vote: keep phase; tick() advances to next game (queued spectators first)
   }
-  if(![...players.values()].some(x=>x.role!=='spectator')&&players.size===0){chat=[];voices=[];seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};phase='lobby';resetBoard();}
+  if(phase==='lobby'&&!['pink','blue'].some(c=>seats[c].type==='human'))
+    seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};
+  if(players.size===0){chat=[];voices=[];seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};phase='lobby';resetBoard();}
+}
+function trySeat(p,mode){
+  const pref=p.pref,other=pref==='pink'?'blue':'pink';
+  if(mode==='spectate'||phase==='report'||phase==='vote'){p.role='spectator';return;}
+  // stale disconnected holder of chosen side: allow takeover after short grace
+  if(seats[pref].type==='human'){
+    const holder=players.get(seats[pref].token);
+    if(holder&&holder.token!==p.token&&holder.disconnectedAt&&now()-holder.disconnectedAt>8000)removePlayer(holder.token,false);
+  }
+  if(phase==='report'||phase==='vote'){p.role='spectator';return;}
+  if(seats[pref].type==='human'){p.role='spectator';return;}
+  const replacingComputer=seats[pref].type==='computer'&&phase==='battle';
+  seatHuman(p,pref);
+  if(seats[other].type==='human'){
+    if(phase==='battle'){turnStartedAt=now();timeoutCounted=false;}
+    else startBattle();
+  }else if(mode==='computer'){
+    seats[other]={type:'computer',token:null};
+    if(!replacingComputer)startBattle();else{turnStartedAt=now();timeoutCounted=false;}
+  }else{ // wait for human: no computer seat may linger
+    seats[other]={type:'empty',token:null};phase='waiting';resetBoard();
+  }
 }
 function join(body){
   cleanup();
   const pref=body.side==='blue'?'blue':'pink',mode=['computer','wait','spectate'].includes(body.mode)?body.mode:'computer';
-  const p={token:crypto.randomUUID(),role:'spectator',pref,joinedAt:now(),lastSeen:now(),chatAfter:seq,voiceAfter:seq,vote:null,chatAt:0,voiceAt:0};
-  players.set(p.token,p);
-  if(mode!=='spectate'){
-    const other=pref==='pink'?'blue':'pink';
-    if(seats[pref].type!=='human'){
-      const replacing=seats[pref].type==='computer';
-      seatHuman(p,pref);
-      if(seats[other].type==='human'){if(phase!=='battle')startBattle();else{turnStartedAt=now();timeoutCounted=false;}}
-      else if(mode==='computer'){seats[other]={type:'computer',token:null};if(!(replacing&&phase==='battle'))startBattle();}
-      else phase='waiting';
+  const clientId=/^[A-Za-z0-9_-]{8,80}$/.test(String(body.clientId||''))?String(body.clientId):null;
+  if(clientId){
+    const existing=[...players.values()].find(x=>x.clientId===clientId);
+    if(existing){ // refresh / reconnect resumes same seat, never duplicates
+      existing.lastSeen=now();existing.disconnectedAt=0;
+      if(existing.role==='spectator'&&mode!=='spectate'){existing.pref=pref;existing.intent=mode;trySeat(existing,mode);}
+      return existing;
     }
   }
+  const p={token:crypto.randomUUID(),clientId,role:'spectator',pref,intent:mode,joinedAt:now(),lastSeen:now(),disconnectedAt:0,chatAfter:seq,voiceAfter:seq,vote:null,chatAt:0,voiceAt:0};
+  players.set(p.token,p);
+  trySeat(p,mode);
   return p;
 }
 function nextGame(){
-  const q=queueList();let keep=[];
-  for(const c of ['pink','blue']){const s=seats[c];if(s.type==='human'){const p=players.get(s.token);if(p&&p.vote==='continue')keep.push(c);else if(p){p.role='spectator';p.joinedAt=now()+100000;}seats[c]={type:'empty',token:null};}else seats[c]={type:'empty',token:null};}
-  // queued spectators first
-  for(const p of q){const side=seats[p.pref].type==='empty'?p.pref:(seats[p.pref==='pink'?'blue':'pink'].type==='empty'?(p.pref==='pink'?'blue':'pink'):null);if(side)seatHuman(p,side);}
-  for(const c of keep)if(seats[c].type==='empty'){const p=[...players.values()].find(x=>x.role==='spectator'&&x.vote==='continue');/* winner/other retained below */}
-  // retain continuing humans not displaced by queue: winner priority
-  const cont=[...players.values()].filter(p=>p.role==='spectator'&&p.vote==='continue').sort((a,b)=>(seats[winner]&&false)?0:0);
-  for(const p of cont){const side=seats[p.pref].type==='empty'?p.pref:(seats[p.pref==='pink'?'blue':'pink'].type==='empty'?(p.pref==='pink'?'blue':'pink'):null);if(side)seatHuman(p,side);}
+  const queued=queueList();
+  const continuing=[];
+  for(const c of ['pink','blue']){
+    const seat=seats[c];seats[c]={type:'empty',token:null};
+    if(seat.type==='human'){
+      const p=players.get(seat.token);if(!p)continue;
+      if(p.vote==='continue'){p.role='spectator';continuing.push(p);}
+      else removePlayer(p.token,false); // chose leave / no response: back to login, seat freed
+    }
+  }
+  const seatFrom=list=>{for(const p of list){if(!players.has(p.token)||p.role!=='spectator')continue;
+    const other=p.pref==='pink'?'blue':'pink';
+    const side=seats[p.pref].type==='empty'?p.pref:(seats[other].type==='empty'?other:null);
+    if(side)seatHuman(p,side);}};
+  seatFrom(queued);        // queued spectators first (spec)
+  seatFrom(continuing);    // then continuing players fill remaining seat
   const humans=['pink','blue'].filter(c=>seats[c].type==='human');
   if(humans.length===2)startBattle();
-  else if(humans.length===1){const o=humans[0]==='pink'?'blue':'pink';seats[o]={type:'computer',token:null};startBattle();}
-  else{phase='lobby';resetBoard();}
+  else if(humans.length===1){seats[humans[0]==='pink'?'blue':'pink']={type:'computer',token:null};startBattle();}
+  else{seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};phase='lobby';resetBoard();}
   for(const p of players.values())p.vote=null;
+  if(players.size===0){chat=[];voices=[];}
 }
 function tick(){
   const t=now();
@@ -131,7 +174,7 @@ function tick(){
   }else if(phase==='report'&&t>=phaseEndsAt){phase='vote';phaseEndsAt=t+15000;}
   else if(phase==='vote'){
     const humans=['pink','blue'].filter(c=>seats[c].type==='human').map(c=>players.get(seats[c].token)).filter(Boolean);
-    if(t>=phaseEndsAt||(humans.length&&humans.every(p=>p.vote)))nextGame();
+    if(t>=phaseEndsAt||!humans.length||humans.every(p=>p.vote))nextGame();
   }
 }
 setInterval(()=>{try{tick();}catch(e){console.error(e);}},200);
@@ -139,17 +182,17 @@ setInterval(()=>{try{cleanup();broadcast();}catch(e){}},700);
 function snapshot(p){
   const q=queueList(),qi=p?q.findIndex(x=>x.token===p.token):-1;
   const latestChat=p?chat.filter(m=>m.seq>p.chatAfter).slice(-1):[];
-  const latestVoice=p?voices.filter(v=>v.seq>p.voiceAfter).slice(-3):[];
+  const latestVoice=p?voices.filter(v=>v.seq>p.voiceAfter&&v.token!==p.token).slice(-3):[];
   return {ok:true,phase,turn,moveNo,winner,winReason,phaseEndsAt,serverTime:now(),
     board:cells.map(([i,j])=>board[key(i,j)]?board[key(i,j)][0].toUpperCase():'.').join(''),
-    seats:Object.fromEntries(['pink','blue'].map(c=>[c,{type:seats[c].type,name:NAMES[c]+(seats[c].type==='computer'?'・電腦':'')}])),
+    seats:Object.fromEntries(['pink','blue'].map(c=>[c,{type:seats[c].type,name:NAMES[c]+(seats[c].type==='computer'?'・電腦':seats[c].type==='empty'?'・空位':'')}])),
     arrived:{pink:arrived('pink'),blue:arrived('blue')},timeouts,
     clock:phase==='battle'?Math.max(0,45-(now()-turnStartedAt)/1000):null,
-    me:p?{role:p.role,pref:p.pref,queue:qi>=0?qi+1:0,vote:p.vote}:null,
+    me:p?{role:p.role,pref:p.pref,intent:p.intent||'spectate',queue:qi>=0?qi+1:0,vote:p.vote}:null,
     spectators:q.length,lastMove,chat:latestChat,voices:latestVoice};
 }
 const sse=new Set();
-function broadcast(){for(const c of [...sse]){const p=players.get(c.token);if(!p){sse.delete(c);try{c.res.end();}catch(e){}continue;}p.lastSeen=now();try{c.res.write('event: state\ndata: '+JSON.stringify(snapshot(p))+'\n\n');}catch(e){sse.delete(c);}}}
+function broadcast(){for(const c of [...sse]){const p=players.get(c.token);if(!p){sse.delete(c);try{c.res.end();}catch(e){}continue;}if(c.res.writableLength>1048576){sse.delete(c);try{c.res.end();}catch(e){}continue;}try{c.res.write('event: state\ndata: '+JSON.stringify(snapshot(p))+'\n\n');}catch(e){sse.delete(c);}}}
 function sendJson(req,res,status,obj){const body=JSON.stringify(obj),h={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','Vary':'Accept-Encoding','X-Content-Type-Options':'nosniff'};
   if(/gzip/.test(req.headers['accept-encoding']||'')&&body.length>4096){const gz=zlib.gzipSync(body,{level:1});h['Content-Encoding']='gzip';h['Content-Length']=gz.length;res.writeHead(status,h);return res.end(gz);}
   h['Content-Length']=Buffer.byteLength(body);res.writeHead(status,h);res.end(body);}
@@ -173,11 +216,12 @@ async function handle(req,res){
     if(url.pathname==='/api/events'){
       const p=players.get(url.searchParams.get('token')||'');if(!p)return sendJson(req,res,401,{ok:false,error:'session_expired'});
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache','Connection':'keep-alive','X-Accel-Buffering':'no'});
-      const c={res,token:p.token};sse.add(c);p.lastSeen=now();res.write('retry: 1500\nevent: state\ndata: '+JSON.stringify(snapshot(p))+'\n\n');
+      const c={res,token:p.token};sse.add(c);p.lastSeen=now();p.disconnectedAt=0;res.write('retry: 1500\nevent: state\ndata: '+JSON.stringify(snapshot(p))+'\n\n');
       const hb=setInterval(()=>{try{res.write(': hb\n\n');}catch(e){clearInterval(hb);}},15000);
-      req.on('close',()=>{clearInterval(hb);sse.delete(c);});return;
+      req.on('close',()=>{clearInterval(hb);sse.delete(c);const q=players.get(c.token);if(q&&![...sse].some(x=>x.token===c.token))q.disconnectedAt=now();});return;
     }
-    if(url.pathname==='/api/state'){const p=players.get(url.searchParams.get('token')||'');if(!p)return sendJson(req,res,401,{ok:false,error:'session_expired'});p.lastSeen=now();tick();return sendJson(req,res,200,snapshot(p));}
+    if(url.pathname==='/api/ping'){const p=players.get(url.searchParams.get('token')||'');if(!p)return sendJson(req,res,401,{ok:false,error:'session_expired'});p.lastSeen=now();p.disconnectedAt=0;const ack=Number(url.searchParams.get('voiceAck'));if(Number.isFinite(ack))p.voiceAfter=Math.max(p.voiceAfter,ack);return sendJson(req,res,200,{ok:true});}
+    if(url.pathname==='/api/state'){const p=players.get(url.searchParams.get('token')||'');if(!p)return sendJson(req,res,401,{ok:false,error:'session_expired'});p.lastSeen=now();const ack=Number(url.searchParams.get('voiceAck'));if(Number.isFinite(ack))p.voiceAfter=Math.max(p.voiceAfter,ack);tick();return sendJson(req,res,200,snapshot(p));}
     if(req.method==='POST'&&url.pathname.startsWith('/api/')){
       const body=await readBody(req);
       if(url.pathname==='/api/join'){const p=join(body);return sendJson(req,res,200,{ok:true,token:p.token,me:snapshot(p).me});}
@@ -196,9 +240,9 @@ async function handle(req,res){
         const data=String(body.data||''),mime=String(body.mime||'audio/webm');
         if(!/^audio\//.test(mime)||data.length<100||data.length>450000||!/^[A-Za-z0-9+/=]+$/.test(data))return sendJson(req,res,400,{ok:false,error:'bad_voice'});
         if(now()-p.voiceAt<1200)return sendJson(req,res,429,{ok:false,error:'rate_limited'});p.voiceAt=now();
-        voices.push({seq:++seq,name:p.role==='spectator'?'觀戰者':NAMES[p.role],role:p.role,mime,data,at:now()});voices=voices.slice(-10);broadcast();return sendJson(req,res,200,{ok:true});
+        voices.push({seq:++seq,token:p.token,name:p.role==='spectator'?'觀戰者':NAMES[p.role],role:p.role,mime,data,at:now()});voices=voices.slice(-10);broadcast();return sendJson(req,res,200,{ok:true});
       }
-      if(url.pathname==='/api/vote'){p.vote=body.choice==='continue'?'continue':'leave';tick();broadcast();return sendJson(req,res,200,{ok:true});}
+      if(url.pathname==='/api/vote'){if(p.role!=='pink'&&p.role!=='blue')return sendJson(req,res,409,{ok:false,error:'not_seated'});p.vote=body.choice==='continue'?'continue':'leave';tick();broadcast();return sendJson(req,res,200,{ok:true});}
       if(url.pathname==='/api/resign'){if(phase==='battle'&&(p.role==='pink'||p.role==='blue'))endGame(p.role==='pink'?'blue':'pink','認輸');broadcast();return sendJson(req,res,200,{ok:true});}
       if(url.pathname==='/api/leave'){removePlayer(p.token);broadcast();return sendJson(req,res,200,{ok:true});}
       return sendJson(req,res,404,{ok:false,error:'not_found'});
@@ -209,4 +253,4 @@ async function handle(req,res){
 }
 const server=http.createServer(handle);server.headersTimeout=10000;server.requestTimeout=15000;server.keepAliveTimeout=5000;
 if(require.main===module)server.listen(PORT,HOST,()=>console.log(`櫻花棋下 listening on http://${HOST}:${PORT}`));
-module.exports={server,_test:{join,snapshot,legalPaths,validPath,applyMove,setBoard:b=>{board={...b};},getState:()=>({phase,winner,board,seats,players,chat}),reset:()=>{players.clear();chat=[];voices=[];seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};phase='lobby';resetBoard();},setPhase:p=>phase=p,tick}};
+module.exports={server,_test:{join,snapshot,legalPaths,validPath,applyMove,setBoard:b=>{board={...b};},getState:()=>({phase,winner,board,seats,players,chat}),reset:()=>{players.clear();chat=[];voices=[];seats={pink:{type:'empty',token:null},blue:{type:'empty',token:null}};phase='lobby';resetBoard();},setPhase:p=>phase=p,tick,cleanup,nextGame,removePlayer}};
